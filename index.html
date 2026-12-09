@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VRP CONNECT</title>
+<style>
+:root{--ink:#14213D;--acc:#FCA311;--bg:#F2F5FA;--card:#fff;--mut:#6B7690;--line:#E1E6F0;--ok:#1FA971}
+@media (prefers-color-scheme:dark){:root{--bg:#0C1426;--card:#16213B;--ink:#EAF0FF;--mut:#97A3C0;--line:#26324F}}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font:16px/1.4 system-ui,-apple-system,"Noto Sans Tamil","Segoe UI",sans-serif;background:var(--bg);color:var(--ink);display:flex;justify-content:center}
+#shell{width:100%;max-width:480px;height:100%;position:relative;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit;width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--acc)}
+.hdr{background:#14213D;color:#fff;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 12px;display:flex;align-items:center;gap:10px}
+.hdr h1{font-size:19px;letter-spacing:.5px;flex:1}.hdr h1 small{display:block;font-size:11px;font-weight:400;opacity:.7;letter-spacing:0}
+.hdr button{color:#fff;font-size:22px;padding:4px 10px}
+main{flex:1;overflow-y:auto;padding:12px 14px}
+nav{display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;padding:10px 0 8px;font-size:12px;color:var(--mut)}
+nav button b{display:block;font-size:20px;line-height:1.1}
+nav button.on{color:var(--ink)}nav button.on b{color:var(--acc)}
+.row{display:flex;align-items:center;gap:12px;padding:11px 12px;background:var(--card);border-radius:14px;margin-bottom:8px}
+.row .t{flex:1;min-width:0}.row .t div:first-child{font-weight:600}.row .t div+div{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av{width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;flex:none;overflow:hidden;font-size:20px}
+.av.reg{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--acc)}
+.btn{background:var(--acc);color:#14213D;font-weight:700;padding:9px 16px;border-radius:999px;font-size:14px}
+.btn.g{background:none;border:1px solid var(--line);color:var(--ink)}
+.big{width:100%;padding:14px;border-radius:14px;font-size:16px}
+.h{font-size:13px;color:var(--mut);margin:14px 4px 8px}
+.voice{text-align:center;padding:10px 0 4px}
+.voice span{font-size:64px;display:inline-block;cursor:pointer;animation:pop .5s}
+@keyframes pop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+.pulse{animation:pop .5s,pl 1.6s .5s infinite}@keyframes pl{50%{transform:scale(1.08)}}
+.sub{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;animation:sl .22s}
+@keyframes sl{from{transform:translateX(100%)}}
+.sub .hdr button.bk{font-size:20px}
+.menu{position:absolute;right:10px;top:calc(env(safe-area-inset-top,0px) + 54px);background:var(--card);border-radius:12px;box-shadow:0 8px 30px #0004;z-index:5;overflow:hidden;min-width:170px}
+.menu button{display:block;width:100%;text-align:left;padding:13px 16px}
+.menu button+button{border-top:1px solid var(--line)}
+.msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:78%;padding:8px 12px;border-radius:14px;background:var(--card)}
+.m.me{align-self:flex-end;background:var(--acc);color:#14213D}
+.bar{display:flex;gap:8px;padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 8px);background:var(--card)}
+.bar input{border-radius:999px}
+.st{display:flex;gap:10px;margin-top:8px}
+.tile{flex:1;aspect-ratio:1;border-radius:12px;display:grid;place-items:center;font-size:34px}
+.tile.tx{font-size:14px;padding:10px;text-align:center;font-weight:600}
+.lock{color:var(--mut);font-size:13px;margin-top:6px}
+.pic{width:96px;height:96px;font-size:40px;margin:10px auto}
+.center{text-align:center}
+#login{flex:1;display:flex;flex-direction:column;justify-content:center;padding:28px;gap:12px}
+#login h1{font-size:34px;letter-spacing:1px}#login p{color:var(--mut)}
+.logo{font-size:56px}
+.toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;z-index:9}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:10px}
+</style>
+</head>
+<body>
+<div id="shell"></div>
+<script>
+var $=function(s){return document.querySelector(s)};
+function esc(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML}
+var KEY='vrpc_v1';
+var S=null;
+function seed(){return{
+  login:false,tab:'V',
+  me:{phone:'',name:'',nick:'',email:'',pic:'🙂'},
+  priv:{photo:'Contacts',status:'Contacts',seen:'Contacts'},
+  chats:{c1:[{f:'them',t:'Vanakkam! Eppadi irukka?'}],c3:[{f:'me',t:'Meeting 5 manikku'},{f:'them',t:'Okay da'}]},
+  reqs:[{id:'r1',name:'Karthik',phone:'+91 90000 11122',text:'Hi, naan Karthik. Chat pannalama?',dir:'in',state:'pending'}],
+  invited:[],imported:[]};}
+function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!S)S=seed()}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+/* demo contacts: reg = registered on VRP CONNECT; pp/sp = their photo & status privacy */
+var C=[
+ {id:'c1',name:'Anbu',phone:'+91 98400 12345',reg:true,pic:'😎',pp:'Everyone',sp:'Everyone',st:{k:'img',v:'🌅',c:'#FCA311'},bio:'Sunrise at Marina'},
+ {id:'c2',name:'Divya',phone:'+91 98410 22334',reg:true,pic:'🌸',pp:'Contacts',sp:'Contacts',st:{k:'txt',v:'Busy with exams',c:'#2A9D8F'}},
+ {id:'c3',name:'Ganesh',phone:'+91 98420 33445',reg:true,pic:'🧑',pp:'Nobody',sp:'Nobody',st:{k:'txt',v:'hidden',c:'#999'}},
+ {id:'c4',name:'Meena',phone:'+91 98430 44556',reg:false,pic:'',pp:'',sp:''},
+ {id:'c5',name:'Suresh',phone:'+91 98440 55667',reg:false,pic:'',pp:'',sp:''},
+ {id:'c6',name:'Priya',phone:'+91 98450 66778',reg:true,pic:'🌼',pp:'Everyone',sp:'Contacts',st:{k:'img',v:'🏖️',c:'#4C9AFF'}}
+];
+function contact(id){return C.filter(function(c){return c.id==id})[0]||(S.imported||[]).filter(function(c){return c.id==id})[0]}
+function all(){return C.concat(S.imported||[])}
+function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;$('#shell').appendChild(d);setTimeout(function(){d.remove()},1800)}
+function av(c,big){return '<div class="av'+(c.reg?' reg':'')+(big?' pic':'')+'">'+esc(c.reg&&c.pic?c.pic:(c.name||'?').charAt(0).toUpperCase())+'</div>'}
+
+/* ---------- login ---------- */
+var step=1,pend='';
+function renderLogin(){
+ $('#shell').innerHTML='<div id="login"><div class="logo">🎙️</div><h1>VRP CONNECT</h1><p>Voice Reach People Connect</p><div id="lf"></div></div>';lf()}
+function lf(){
+ if(step==1)$('#lf').innerHTML='<input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number (10 digits)"><button class="btn big" style="margin-top:12px" onclick="sendOtp()">Send OTP</button>';
+ else $('#lf').innerHTML='<p style="margin-bottom:8px">OTP sent to +91 '+esc(pend)+'. Demo OTP: 123456</p><input id="otp" type="tel" inputmode="numeric" maxlength="6" placeholder="6-digit OTP"><button class="btn big" style="margin-top:12px" onclick="verify()">Verify and sign in</button><button class="btn g big" style="margin-top:8px" onclick="step=1;lf()">Change number</button>'}
+function sendOtp(){var v=$('#ph').value.replace(/\D/g,'');if(v.length!=10){toast('Enter a 10-digit mobile number');return}pend=v;step=2;lf()}
+function verify(){if($('#otp').value!=='123456'){toast('Wrong OTP. Try again');return}
+ S.login=true;S.me.phone='+91 '+pend;save();renderApp()}
+
+/* ---------- app shell ---------- */
+var TABS=[['V','🎙️','Voice'],['R','📨','Reach'],['P','👥','People'],['C','🌐','Connect']];
+var showMenu=false;
+function renderApp(){
+ $('#shell').innerHTML='<div class="hdr"><h1>VRP CONNECT<small>Voice Reach People Connect</small></h1><button aria-label="Menu" onclick="toggleMenu()">⋮</button></div><main id="main"></main><nav>'+
+ TABS.map(function(t){return '<button class="'+(S.tab==t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')"><b>'+t[1]+'</b>'+t[0]+' · '+t[2]+'</button>'}).join('')+'</nav><div id="ov"></div>';
+ view()}
+function toggleMenu(){var o=document.getElementById('mn');if(o){o.remove();return}
+ var d=document.createElement('div');d.className='menu';d.id='mn';d.innerHTML='<button onclick="closeMenu();openSub(\'settings\')">⚙️ Settings</button><button onclick="closeMenu();openSub(\'profile\')">👤 Profile</button><button onclick="closeMenu();logout()">🚪 Sign out</button>';$('#shell').appendChild(d)}
+function closeMenu(){var o=document.getElementById('mn');if(o)o.remove()}
+function logout(){S.login=false;save();step=1;renderLogin()}
+function go(t){closeMenu();S.tab=t;save();renderApp()}
+function view(){var m=$('#main');({V:vVoice,R:vReach,P:vPeople,C:vConnect})[S.tab](m)}
+
+/* ---------- V: Voice ---------- */
+function vVoice(m){
+ var ids=Object.keys(S.chats);
+ m.innerHTML='<div class="voice"><span class="pulse" id="ve" onclick="this.className=\'\';void this.offsetWidth;this.className=\'pulse\'">🎙️</span><div class="lock">People you have chatted with</div></div>'+
+ (ids.length?ids.map(function(id){var c=contact(id)||{name:id},ms=S.chats[id],l=ms[ms.length-1];
+  return '<div class="row" onclick="openChat(\''+id+'\')">'+av(c)+'<div class="t"><div>'+esc(c.name)+'</div><div>'+esc(l?l.t:'')+'</div></div></div>'}).join(''):'<p class="center lock">No chats yet. Use Reach to say hi.</p>')}
+function openChat(id){var c=contact(id);
+ sub('<div class="hdr"><button class="bk" onclick="closeSub()">←</button>'+av(c).replace('av','av" style="width:36px;height:36px;font-size:16px;" data-x="')+'<h1>'+esc(c.name)+'</h1></div><div class="msgs" id="ms"></div><div class="bar"><input id="mi" placeholder="Type a message" onkeydown="if(event.key===\'Enter\')sendMsg(\''+id+'\')"><button class="btn" onclick="sendMsg(\''+id+'\')">Send</button></div>');drawMsgs(id)}
+function drawMsgs(id){var e=$('#ms');e.innerHTML=(S.chats[id]||[]).map(function(x){return '<div class="m '+(x.f=='me'?'me':'')+'">'+esc(x.t)+'</div>'}).join('');e.scrollTop=e.scrollHeight}
+function sendMsg(id){var i=$('#mi'),v=i.value.trim();if(!v)return;(S.chats[id]=S.chats[id]||[]).push({f:'me',t:v});save();i.value='';drawMsgs(id)}
+
+/* ---------- R: Reach ---------- */
+function vReach(m){
+ var inc=S.reqs.filter(function(r){return r.dir=='in'&&r.state=='pending'}),out=S.reqs.filter(function(r){return r.dir=='out'&&r.state=='pending'});
+ m.innerHTML='<div class="h">New message request</div><div class="row" style="display:block"><input id="rn" placeholder="Name" style="margin-bottom:8px"><input id="rp" type="tel" placeholder="Mobile number" style="margin-bottom:8px"><textarea id="rt" rows="2" placeholder="First message"></textarea><button class="btn big" style="margin-top:10px" onclick="sendReq()">Send request</button></div>'+
+ '<div class="h">Requests for you</div>'+(inc.length?inc.map(function(r){return '<div class="row"><div class="av">'+esc(r.name.charAt(0))+'</div><div class="t"><div>'+esc(r.name)+'</div><div>'+esc(r.text)+'</div></div><button class="btn" onclick="accept(\''+r.id+'\')">Accept</button><button class="btn g" onclick="decline(\''+r.id+'\')">✕</button></div>'}).join(''):'<p class="lock">No new requests.</p>')+
+ '<div class="h">Waiting for them to accept</div>'+(out.length?out.map(function(r){return '<div class="row"><div class="av">'+esc(r.name.charAt(0))+'</div><div class="t"><div>'+esc(r.name)+'</div><div>'+esc(r.text)+'</div></div><button class="btn g" onclick="accept(\''+r.id+'\',1)">Demo: they accept</button></div>'}).join(''):'<p class="lock">Nothing pending.</p>')}
+function sendReq(){var n=$('#rn').value.trim(),p=$('#rp').value.trim(),t=$('#rt').value.trim();
+ if(!n||p.replace(/\D/g,'').length<10||!t){toast('Add name, 10-digit number and a message');return}
+ S.reqs.push({id:'r'+Date.now(),name:n,phone:p,text:t,dir:'out',state:'pending'});save();toast('Request sent');view()}
+function accept(id,byThem){var r=S.reqs.filter(function(x){return x.id==id})[0];r.state='accepted';
+ var cid='q'+r.id;S.imported=S.imported||[];S.imported.push({id:cid,name:r.name,phone:r.phone,reg:true,pic:'',pp:'Contacts',sp:'Contacts',st:{k:'txt',v:'Hey there!',c:'#6C63FF'}});
+ S.chats[cid]=[{f:r.dir=='in'?'them':'me',t:r.text}];save();toast(byThem?r.name+' accepted. You can chat now':'Accepted. Chat started');view()}
+function decline(id){S.reqs=S.reqs.filter(function(x){return x.id!=id});save();view()}
+
+/* ---------- P: People ---------- */
+function vPeople(m){
+ var l=all(),reg=l.filter(function(c){return c.reg}),non=l.filter(function(c){return !c.reg});
+ m.innerHTML=(navigator.contacts&&navigator.contacts.select?'<button class="btn g big" onclick="importC()">Import from phone contacts</button>':'<p class="lock">Demo contacts shown. Phone contact import works on supported Android browsers.</p>')+
+ '<div class="h">On VRP CONNECT ('+reg.length+')</div>'+reg.map(function(c){return '<div class="row">'+av(c)+'<div class="t"><div>'+esc(c.name)+'</div><div>'+esc(c.phone)+'</div></div><button class="btn" onclick="startChat(\''+c.id+'\')">Chat</button></div>'}).join('')+
+ '<div class="h">Invite to VRP CONNECT ('+non.length+')</div>'+non.map(function(c){var d=S.invited.indexOf(c.id)>-1;return '<div class="row">'+av(c)+'<div class="t"><div>'+esc(c.name)+'</div><div>'+esc(c.phone)+'</div></div><button class="btn g" onclick="invite(\''+c.id+'\')">'+(d?'Invited':'Invite')+'</button></div>'}).join('')}
+function importC(){navigator.contacts.select(['name','tel'],{multiple:true}).then(function(r){S.imported=S.imported||[];r.forEach(function(x,i){if(x.tel&&x.tel[0])S.imported.push({id:'i'+Date.now()+i,name:(x.name&&x.name[0])||x.tel[0],phone:x.tel[0],reg:false})});save();view()}).catch(function(){})}
+function startChat(id){if(!S.chats[id]){S.chats[id]=[];save()}openChat(id)}
+function invite(id){var c=contact(id),msg='Join me on VRP CONNECT (Voice Reach People Connect)!';
+ if(S.invited.indexOf(id)<0)S.invited.push(id);save();
+ if(navigator.share){navigator.share({title:'VRP CONNECT',text:msg}).catch(function(){})}else toast('Invite ready for '+c.name);view()}
+
+/* ---------- C: Connect ---------- */
+function ok(p){return p=='Everyone'||p=='Contacts'}
+function vConnect(m){
+ var l=all().filter(function(c){return c.reg&&c.st});
+ m.innerHTML='<div class="h">Status from your contacts</div>'+l.map(function(c){
+  var pv=ok(c.pp),sv=ok(c.sp);
+  return '<div class="row" style="display:block"><div style="display:flex;gap:12px;align-items:center">'+(pv?av(c):'<div class="av">🔒</div>')+'<div class="t"><div>'+esc(c.name)+'</div><div>Photo: '+esc(c.pp||'Contacts')+' · Status: '+esc(c.sp||'Contacts')+'</div></div></div>'+
+  (sv?'<div class="st">'+(c.st.k=='img'?'<div class="tile" style="background:'+c.st.c+'">'+esc(c.st.v)+'</div>':'<div class="tile tx" style="background:'+c.st.c+';color:#fff">'+esc(c.st.v)+'</div>')+(c.bio?'<div class="t" style="flex:1;align-self:center;font-size:14px">'+esc(c.bio)+'</div>':'')+'</div>':'<div class="lock">🔒 '+esc(c.name)+' keeps status private</div>')+'</div>'}).join('')}
+
+/* ---------- sub pages ---------- */
+function sub(h){var o=$('#ov'),d=document.createElement('div');d.className='sub';d.innerHTML=h;o.appendChild(d)}
+function closeSub(){var o=$('#ov');if(o.lastChild)o.lastChild.remove();if(!o.lastChild)view()}
+function hd(t){return '<div class="hdr"><button class="bk" onclick="closeSub()">←</button><h1>'+t+'</h1></div>'}
+function openSub(k){
+ if(k=='settings'){sub(hd('Settings')+'<main><div class="row" onclick="openSub(\'pic\')"><div class="av">'+esc(S.me.pic)+'</div><div class="t"><div>Profile picture</div><div>Tap to change</div></div></div><div class="row" onclick="openSub(\'name\')"><div class="av">✏️</div><div class="t"><div>Name</div><div>'+esc(S.me.name||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'phone\')"><div class="av">📱</div><div class="t"><div>Phone number</div><div>'+esc(S.me.phone)+'</div></div></div><div class="row" onclick="openSub(\'account\')"><div class="av">🔑</div><div class="t"><div>Account</div><div>Email, nickname, privacy</div></div></div></main>')}
+ else if(k=='profile'){sub(hd('Profile')+'<main class="center"><div class="av pic">'+esc(S.me.pic)+'</div><h2>'+esc(S.me.name||'Your name')+'</h2><p class="lock">'+esc(S.me.phone)+'</p><p class="lock">'+esc(S.me.nick?'@'+S.me.nick:'')+'</p></main>')}
+ else if(k=='pic'){var em=['🙂','😎','🧑','👩','🌸','🦁','🎙️','🔥'];sub(hd('Profile picture')+'<main class="center"><div class="av pic" id="pp">'+esc(S.me.pic)+'</div><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px">'+em.map(function(e){return '<button class="av" onclick="S.me.pic=\''+e+'\';save();$(\'#pp\').textContent=\''+e+'\'">'+e+'</button>'}).join('')+'</div></main>')}
+ else if(k=='name'||k=='phone'){var f=k=='name'?'name':'phone';sub(hd(k=='name'?'Name':'Phone number')+'<main><input id="fv" value="'+esc(S.me[f])+'" '+(f=='phone'?'type="tel"':'')+'><button class="btn big" style="margin-top:12px" onclick="S.me[\''+f+'\']=$(\'#fv\').value.trim();save();toast(\'Saved\');closeSub()">Save</button></main>')}
+ else if(k=='account'){sub(hd('Account')+'<main><div class="row" onclick="openSub(\'email\')"><div class="av">✉️</div><div class="t"><div>Email</div><div>'+esc(S.me.email||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'nick\')"><div class="av">🏷️</div><div class="t"><div>Account nickname</div><div>'+esc(S.me.nick||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'privacy\')"><div class="av">🔒</div><div class="t"><div>Privacy settings</div><div>Photo, status, last seen</div></div></div></main>')}
+ else if(k=='email'||k=='nick'){var g=k;sub(hd(k=='email'?'Email':'Account nickname')+'<main><input id="fv" value="'+esc(S.me[g])+'" '+(g=='email'?'type="email"':'')+'><button class="btn big" style="margin-top:12px" onclick="S.me[\''+g+'\']=$(\'#fv\').value.trim();save();toast(\'Saved\');closeSub()">Save</button></main>')}
+ else if(k=='privacy'){var P=[['photo','Who can see my profile photo'],['status','Who can see my photo, image and text status'],['seen','Who can see my last seen']];
+  sub(hd('Privacy settings')+'<main>'+P.map(function(p){return '<div class="row" style="display:block"><div style="margin-bottom:8px">'+p[1]+'</div><select onchange="S.priv[\''+p[0]+'\']=this.value;save();toast(\'Saved\')">'+['Everyone','Contacts','Nobody'].map(function(o){return '<option'+(S.priv[p[0]]==o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></div>'}).join('')+'</main>')}
+}
+load();if(S.login)renderApp();else renderLogin();
+</script>
+</body>
+</html>
