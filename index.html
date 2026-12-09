@@ -60,120 +60,115 @@ nav button.on{color:var(--ink)}nav button.on b{color:var(--acc)}
 </head>
 <body>
 <div id="shell"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 var $=function(s){return document.querySelector(s)};
 function esc(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML}
-var KEY='vrpc_v1';
-var S=null;
-function seed(){return{
-  login:false,tab:'V',
-  me:{phone:'',name:'',nick:'',email:'',pic:'🙂'},
-  priv:{photo:'Contacts',status:'Contacts',seen:'Contacts'},
-  chats:{c1:[{f:'them',t:'Vanakkam! Eppadi irukka?'}],c3:[{f:'me',t:'Meeting 5 manikku'},{f:'them',t:'Okay da'}]},
-  reqs:[{id:'r1',name:'Karthik',phone:'+91 90000 11122',text:'Hi, naan Karthik. Chat pannalama?',dir:'in',state:'pending'}],
-  invited:[],imported:[]};}
-function load(){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}if(!S)S=seed()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-/* demo contacts: reg = registered on VRP CONNECT; pp/sp = their photo & status privacy */
-var C=[
- {id:'c1',name:'Anbu',phone:'+91 98400 12345',reg:true,pic:'😎',pp:'Everyone',sp:'Everyone',st:{k:'img',v:'🌅',c:'#FCA311'},bio:'Sunrise at Marina'},
- {id:'c2',name:'Divya',phone:'+91 98410 22334',reg:true,pic:'🌸',pp:'Contacts',sp:'Contacts',st:{k:'txt',v:'Busy with exams',c:'#2A9D8F'}},
- {id:'c3',name:'Ganesh',phone:'+91 98420 33445',reg:true,pic:'🧑',pp:'Nobody',sp:'Nobody',st:{k:'txt',v:'hidden',c:'#999'}},
- {id:'c4',name:'Meena',phone:'+91 98430 44556',reg:false,pic:'',pp:'',sp:''},
- {id:'c5',name:'Suresh',phone:'+91 98440 55667',reg:false,pic:'',pp:'',sp:''},
- {id:'c6',name:'Priya',phone:'+91 98450 66778',reg:true,pic:'🌼',pp:'Everyone',sp:'Contacts',st:{k:'img',v:'🏖️',c:'#4C9AFF'}}
-];
-function contact(id){return C.filter(function(c){return c.id==id})[0]||(S.imported||[]).filter(function(c){return c.id==id})[0]}
-function all(){return C.concat(S.imported||[])}
-function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;$('#shell').appendChild(d);setTimeout(function(){d.remove()},1800)}
-function av(c,big){return '<div class="av'+(c.reg?' reg':'')+(big?' pic':'')+'">'+esc(c.reg&&c.pic?c.pic:(c.name||'?').charAt(0).toUpperCase())+'</div>'}
+var SB_URL='https://zwelutfwgrixdafvavpr.supabase.co',SB_KEY='sb_publishable_zzZmvJsyDLSe6cPznkF98Q_IyDY3gay';
+var sb=supabase.createClient(SB_URL,SB_KEY);
+var me=null,P=[],R=[],M=[],tab='V',imported=[],invited=[],chatId=null,subbed=false,step=1,pend='';
+function norm(p){var d=String(p||'').replace(/\D/g,'');return d.length>=10?'+91'+d.slice(-10):''}
+function pf(id){return P.filter(function(x){return x.id==id})[0]}
+function nm(p){return p.name||p.phone}
+function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;$('#shell').appendChild(d);setTimeout(function(){d.remove()},2200)}
+function av(p,big){return '<div class="av'+(p.id?' reg':'')+(big?' pic':'')+'">'+esc(p.pic||(nm(p)||'?').charAt(0).toUpperCase())+'</div>'}
 
 /* ---------- login ---------- */
-var step=1,pend='';
 function renderLogin(){
- $('#shell').innerHTML='<div id="login"><div class="logo">🎙️</div><h1>VRP CONNECT</h1><p>Voice Reach People Connect</p><div id="lf"></div></div>';lf()}
+ $('#shell').innerHTML='<div id="login"><div class="logo">🎙️</div><h1>VRP CONNECT</h1><p>Voice Reach People Connect</p><div id="lf"></div></div>';step=1;lf()}
 function lf(){
  if(step==1)$('#lf').innerHTML='<input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number (10 digits)"><button class="btn big" style="margin-top:12px" onclick="sendOtp()">Send OTP</button>';
- else $('#lf').innerHTML='<p style="margin-bottom:8px">OTP sent to +91 '+esc(pend)+'. Demo OTP: 123456</p><input id="otp" type="tel" inputmode="numeric" maxlength="6" placeholder="6-digit OTP"><button class="btn big" style="margin-top:12px" onclick="verify()">Verify and sign in</button><button class="btn g big" style="margin-top:8px" onclick="step=1;lf()">Change number</button>'}
-function sendOtp(){var v=$('#ph').value.replace(/\D/g,'');if(v.length!=10){toast('Enter a 10-digit mobile number');return}pend=v;step=2;lf()}
-function verify(){if($('#otp').value!=='123456'){toast('Wrong OTP. Try again');return}
- S.login=true;S.me.phone='+91 '+pend;save();renderApp()}
+ else $('#lf').innerHTML='<p style="margin-bottom:8px">OTP sent to '+esc(pend)+'</p><input id="otp" type="tel" inputmode="numeric" maxlength="6" placeholder="OTP"><button class="btn big" style="margin-top:12px" onclick="verify()">Verify and sign in</button><button class="btn g big" style="margin-top:8px" onclick="step=1;lf()">Change number</button>'}
+async function sendOtp(){var p=norm($('#ph').value);if(!p||$('#ph').value.replace(/\D/g,'').length!=10){toast('Enter a 10-digit mobile number');return}
+ pend=p;var r=await sb.auth.signInWithOtp({phone:p});if(r.error){toast(r.error.message);return}step=2;lf()}
+async function verify(){var r=await sb.auth.verifyOtp({phone:pend,token:$('#otp').value.trim(),type:'sms'});
+ if(r.error){toast(r.error.message);return}start(r.data.user)}
+async function start(u){
+ var r=await sb.from('profiles').select('*').eq('id',u.id).maybeSingle();me=r.data;
+ if(!me){var i=await sb.from('profiles').insert({id:u.id,phone:norm(u.phone||pend)}).select().single();if(i.error){toast(i.error.message);return}me=i.data}
+ renderApp();await refresh();
+ if(!subbed){subbed=true;sb.channel('vrp').on('postgres_changes',{event:'*',schema:'public',table:'messages'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'requests'},refresh).subscribe()}}
+async function logout(){await sb.auth.signOut();me=null;renderLogin()}
+async function refresh(){if(!me)return;
+ var a=await Promise.all([sb.from('profiles').select('*'),sb.from('requests').select('*').order('created_at'),sb.from('messages').select('*').order('created_at')]);
+ P=a[0].data||[];R=a[1].data||[];M=a[2].data||[];me=pf(me.id)||me;view();if(chatId)drawMsgs()}
+async function saveMe(f){var r=await sb.from('profiles').update(f).eq('id',me.id);if(r.error){toast(r.error.message);return}toast('Saved');await refresh()}
 
 /* ---------- app shell ---------- */
 var TABS=[['V','🎙️','Voice'],['R','📨','Reach'],['P','👥','People'],['C','🌐','Connect']];
-var showMenu=false;
 function renderApp(){
  $('#shell').innerHTML='<div class="hdr"><h1>VRP CONNECT<small>Voice Reach People Connect</small></h1><button aria-label="Menu" onclick="toggleMenu()">⋮</button></div><main id="main"></main><nav>'+
- TABS.map(function(t){return '<button class="'+(S.tab==t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')"><b>'+t[1]+'</b>'+t[0]+' · '+t[2]+'</button>'}).join('')+'</nav><div id="ov"></div>';
- view()}
+ TABS.map(function(t){return '<button class="'+(tab==t[0]?'on':'')+'" onclick="go(\''+t[0]+'\')"><b>'+t[1]+'</b>'+t[0]+' · '+t[2]+'</button>'}).join('')+'</nav><div id="ov"></div>';view()}
 function toggleMenu(){var o=document.getElementById('mn');if(o){o.remove();return}
  var d=document.createElement('div');d.className='menu';d.id='mn';d.innerHTML='<button onclick="closeMenu();openSub(\'settings\')">⚙️ Settings</button><button onclick="closeMenu();openSub(\'profile\')">👤 Profile</button><button onclick="closeMenu();logout()">🚪 Sign out</button>';$('#shell').appendChild(d)}
 function closeMenu(){var o=document.getElementById('mn');if(o)o.remove()}
-function logout(){S.login=false;save();step=1;renderLogin()}
-function go(t){closeMenu();S.tab=t;save();renderApp()}
-function view(){var m=$('#main');({V:vVoice,R:vReach,P:vPeople,C:vConnect})[S.tab](m)}
+function go(t){closeMenu();tab=t;renderApp()}
+function view(){var m=$('#main');if(!m||!me)return;({V:vVoice,R:vReach,P:vPeople,C:vConnect})[tab](m)}
 
 /* ---------- V: Voice ---------- */
-function vVoice(m){
- var ids=Object.keys(S.chats);
- m.innerHTML='<div class="voice"><span class="pulse" id="ve" onclick="this.className=\'\';void this.offsetWidth;this.className=\'pulse\'">🎙️</span><div class="lock">People you have chatted with</div></div>'+
- (ids.length?ids.map(function(id){var c=contact(id)||{name:id},ms=S.chats[id],l=ms[ms.length-1];
-  return '<div class="row" onclick="openChat(\''+id+'\')">'+av(c)+'<div class="t"><div>'+esc(c.name)+'</div><div>'+esc(l?l.t:'')+'</div></div></div>'}).join(''):'<p class="center lock">No chats yet. Use Reach to say hi.</p>')}
-function openChat(id){var c=contact(id);
- sub('<div class="hdr"><button class="bk" onclick="closeSub()">←</button>'+av(c).replace('av','av" style="width:36px;height:36px;font-size:16px;" data-x="')+'<h1>'+esc(c.name)+'</h1></div><div class="msgs" id="ms"></div><div class="bar"><input id="mi" placeholder="Type a message" onkeydown="if(event.key===\'Enter\')sendMsg(\''+id+'\')"><button class="btn" onclick="sendMsg(\''+id+'\')">Send</button></div>');drawMsgs(id)}
-function drawMsgs(id){var e=$('#ms');e.innerHTML=(S.chats[id]||[]).map(function(x){return '<div class="m '+(x.f=='me'?'me':'')+'">'+esc(x.t)+'</div>'}).join('');e.scrollTop=e.scrollHeight}
-function sendMsg(id){var i=$('#mi'),v=i.value.trim();if(!v)return;(S.chats[id]=S.chats[id]||[]).push({f:'me',t:v});save();i.value='';drawMsgs(id)}
+function canChat(id){var p=pf(id);return R.some(function(r){return r.state=='accepted'&&((r.from_id==me.id&&r.to_phone==p.phone)||(r.from_id==id&&r.to_phone==me.phone))})}
+function partners(){var ids={};R.forEach(function(r){if(r.state!='accepted')return;var o=r.from_id==me.id?P.filter(function(p){return p.phone==r.to_phone})[0]:pf(r.from_id);if(o)ids[o.id]=1});
+ M.forEach(function(m){ids[m.sender==me.id?m.receiver:m.sender]=1});return Object.keys(ids).map(pf).filter(Boolean)}
+function lastMsg(id){var l=M.filter(function(m){return m.sender==id||m.receiver==id});return l[l.length-1]}
+function vVoice(m){var l=partners();
+ m.innerHTML='<div class="voice"><span class="pulse" onclick="this.className=\'\';void this.offsetWidth;this.className=\'pulse\'">🎙️</span><div class="lock">People you have chatted with</div></div>'+
+ (l.length?l.map(function(p){var x=lastMsg(p.id);return '<div class="row" onclick="openChat(\''+p.id+'\')">'+av(p)+'<div class="t"><div>'+esc(nm(p))+'</div><div>'+esc(x?x.body:'Request accepted. Say hi')+'</div></div></div>'}).join(''):'<p class="center lock">No chats yet. Use Reach to send a request.</p>')}
+function openChat(id){var p=pf(id);chatId=id;
+ sub('<div class="hdr"><button class="bk" onclick="closeSub()">←</button><h1>'+esc(nm(p))+'</h1></div><div class="msgs" id="ms"></div><div class="bar"><input id="mi" placeholder="Type a message" onkeydown="if(event.key===\'Enter\')sendMsg()"><button class="btn" onclick="sendMsg()">Send</button></div>');drawMsgs()}
+function drawMsgs(){var e=$('#ms');if(!e)return;e.innerHTML=M.filter(function(x){return x.sender==chatId||x.receiver==chatId}).map(function(x){return '<div class="m '+(x.sender==me.id?'me':'')+'">'+esc(x.body)+'</div>'}).join('');e.scrollTop=e.scrollHeight}
+async function sendMsg(){var i=$('#mi'),v=i.value.trim();if(!v)return;i.value='';
+ var r=await sb.from('messages').insert({sender:me.id,receiver:chatId,body:v});if(r.error){toast('Not sent. Request must be accepted first');return}refresh()}
 
 /* ---------- R: Reach ---------- */
 function vReach(m){
- var inc=S.reqs.filter(function(r){return r.dir=='in'&&r.state=='pending'}),out=S.reqs.filter(function(r){return r.dir=='out'&&r.state=='pending'});
- m.innerHTML='<div class="h">New message request</div><div class="row" style="display:block"><input id="rn" placeholder="Name" style="margin-bottom:8px"><input id="rp" type="tel" placeholder="Mobile number" style="margin-bottom:8px"><textarea id="rt" rows="2" placeholder="First message"></textarea><button class="btn big" style="margin-top:10px" onclick="sendReq()">Send request</button></div>'+
- '<div class="h">Requests for you</div>'+(inc.length?inc.map(function(r){return '<div class="row"><div class="av">'+esc(r.name.charAt(0))+'</div><div class="t"><div>'+esc(r.name)+'</div><div>'+esc(r.text)+'</div></div><button class="btn" onclick="accept(\''+r.id+'\')">Accept</button><button class="btn g" onclick="decline(\''+r.id+'\')">✕</button></div>'}).join(''):'<p class="lock">No new requests.</p>')+
- '<div class="h">Waiting for them to accept</div>'+(out.length?out.map(function(r){return '<div class="row"><div class="av">'+esc(r.name.charAt(0))+'</div><div class="t"><div>'+esc(r.name)+'</div><div>'+esc(r.text)+'</div></div><button class="btn g" onclick="accept(\''+r.id+'\',1)">Demo: they accept</button></div>'}).join(''):'<p class="lock">Nothing pending.</p>')}
-function sendReq(){var n=$('#rn').value.trim(),p=$('#rp').value.trim(),t=$('#rt').value.trim();
- if(!n||p.replace(/\D/g,'').length<10||!t){toast('Add name, 10-digit number and a message');return}
- S.reqs.push({id:'r'+Date.now(),name:n,phone:p,text:t,dir:'out',state:'pending'});save();toast('Request sent');view()}
-function accept(id,byThem){var r=S.reqs.filter(function(x){return x.id==id})[0];r.state='accepted';
- var cid='q'+r.id;S.imported=S.imported||[];S.imported.push({id:cid,name:r.name,phone:r.phone,reg:true,pic:'',pp:'Contacts',sp:'Contacts',st:{k:'txt',v:'Hey there!',c:'#6C63FF'}});
- S.chats[cid]=[{f:r.dir=='in'?'them':'me',t:r.text}];save();toast(byThem?r.name+' accepted. You can chat now':'Accepted. Chat started');view()}
-function decline(id){S.reqs=S.reqs.filter(function(x){return x.id!=id});save();view()}
+ var inc=R.filter(function(r){return r.to_phone==me.phone&&r.state=='pending'}),out=R.filter(function(r){return r.from_id==me.id&&r.state=='pending'});
+ m.innerHTML='<div class="h">New message request</div><div class="row" style="display:block"><input id="rp" type="tel" maxlength="10" placeholder="Mobile number (10 digits)" style="margin-bottom:8px"><textarea id="rt" rows="2" placeholder="First message"></textarea><button class="btn big" style="margin-top:10px" onclick="sendReq()">Send request</button></div>'+
+ '<div class="h">Requests for you</div>'+(inc.length?inc.map(function(r){var f=pf(r.from_id)||{phone:'?'};return '<div class="row">'+av(f)+'<div class="t"><div>'+esc(nm(f))+'</div><div>'+esc(r.body)+'</div></div><button class="btn" onclick="setReq(\''+r.id+'\',\'accepted\')">Accept</button><button class="btn g" onclick="setReq(\''+r.id+'\',\'declined\')">✕</button></div>'}).join(''):'<p class="lock">No new requests.</p>')+
+ '<div class="h">Waiting for them to accept</div>'+(out.length?out.map(function(r){return '<div class="row"><div class="av">⏳</div><div class="t"><div>'+esc(r.to_phone)+'</div><div>'+esc(r.body)+'</div></div></div>'}).join(''):'<p class="lock">Nothing pending.</p>')}
+function reachTo(ph){tab='R';renderApp();$('#rp').value=ph.slice(-10)}
+async function sendReq(){var ph=norm($('#rp').value),t=$('#rt').value.trim();
+ if(!ph||$('#rp').value.replace(/\D/g,'').length!=10||!t){toast('Add a 10-digit number and a message');return}
+ if(ph==me.phone){toast('That is your own number');return}
+ var r=await sb.from('requests').insert({from_id:me.id,to_phone:ph,body:t});if(r.error){toast(r.error.message);return}toast('Request sent');refresh()}
+async function setReq(id,s){var r=await sb.from('requests').update({state:s}).eq('id',id);if(r.error){toast(r.error.message);return}toast(s=='accepted'?'Accepted. You can chat now':'Declined');refresh()}
 
 /* ---------- P: People ---------- */
 function vPeople(m){
- var l=all(),reg=l.filter(function(c){return c.reg}),non=l.filter(function(c){return !c.reg});
- m.innerHTML=(navigator.contacts&&navigator.contacts.select?'<button class="btn g big" onclick="importC()">Import from phone contacts</button>':'<p class="lock">Demo contacts shown. Phone contact import works on supported Android browsers.</p>')+
- '<div class="h">On VRP CONNECT ('+reg.length+')</div>'+reg.map(function(c){return '<div class="row">'+av(c)+'<div class="t"><div>'+esc(c.name)+'</div><div>'+esc(c.phone)+'</div></div><button class="btn" onclick="startChat(\''+c.id+'\')">Chat</button></div>'}).join('')+
- '<div class="h">Invite to VRP CONNECT ('+non.length+')</div>'+non.map(function(c){var d=S.invited.indexOf(c.id)>-1;return '<div class="row">'+av(c)+'<div class="t"><div>'+esc(c.name)+'</div><div>'+esc(c.phone)+'</div></div><button class="btn g" onclick="invite(\''+c.id+'\')">'+(d?'Invited':'Invite')+'</button></div>'}).join('')}
-function importC(){navigator.contacts.select(['name','tel'],{multiple:true}).then(function(r){S.imported=S.imported||[];r.forEach(function(x,i){if(x.tel&&x.tel[0])S.imported.push({id:'i'+Date.now()+i,name:(x.name&&x.name[0])||x.tel[0],phone:x.tel[0],reg:false})});save();view()}).catch(function(){})}
-function startChat(id){if(!S.chats[id]){S.chats[id]=[];save()}openChat(id)}
-function invite(id){var c=contact(id),msg='Join me on VRP CONNECT (Voice Reach People Connect)!';
- if(S.invited.indexOf(id)<0)S.invited.push(id);save();
- if(navigator.share){navigator.share({title:'VRP CONNECT',text:msg}).catch(function(){})}else toast('Invite ready for '+c.name);view()}
+ var reg=P.filter(function(p){return p.id!=me.id}),phones=P.map(function(p){return p.phone}),non=imported.filter(function(c){return phones.indexOf(c.phone)<0});
+ m.innerHTML=(navigator.contacts&&navigator.contacts.select?'<button class="btn g big" onclick="importC()">Import from phone contacts</button>':'<p class="lock">Phone contact import works on supported Android browsers.</p>')+
+ '<div class="h">On VRP CONNECT ('+reg.length+')</div>'+reg.map(function(p){return '<div class="row">'+av(p)+'<div class="t"><div>'+esc(nm(p))+'</div><div>'+esc(p.phone)+'</div></div>'+(canChat(p.id)?'<button class="btn" onclick="openChat(\''+p.id+'\')">Chat</button>':'<button class="btn g" onclick="reachTo(\''+p.phone+'\')">Request</button>')+'</div>'}).join('')+
+ '<div class="h">Invite to VRP CONNECT ('+non.length+')</div><div class="row"><input id="ip" type="tel" maxlength="10" placeholder="Number to invite"><button class="btn" onclick="invite($(\'#ip\').value)">Invite</button></div>'+
+ non.map(function(c){return '<div class="row"><div class="av">'+esc(c.name.charAt(0).toUpperCase())+'</div><div class="t"><div>'+esc(c.name)+'</div><div>'+esc(c.phone)+'</div></div><button class="btn g" onclick="invite(\''+c.phone+'\')">'+(invited.indexOf(c.phone)>-1?'Invited':'Invite')+'</button></div>'}).join('')}
+function importC(){navigator.contacts.select(['name','tel'],{multiple:true}).then(function(r){r.forEach(function(x){var p=norm(x.tel&&x.tel[0]);if(p&&p!=me.phone&&!imported.some(function(c){return c.phone==p}))imported.push({name:(x.name&&x.name[0])||p,phone:p})});view()}).catch(function(){})}
+function invite(raw){var p=norm(raw);if(!p){toast('Enter a 10-digit number');return}if(invited.indexOf(p)<0)invited.push(p);
+ var msg='Join me on VRP CONNECT (Voice Reach People Connect)! '+location.href;
+ if(navigator.share)navigator.share({title:'VRP CONNECT',text:msg}).catch(function(){});else{try{navigator.clipboard.writeText(msg)}catch(e){}toast('Invite text copied')}view()}
 
 /* ---------- C: Connect ---------- */
-function ok(p){return p=='Everyone'||p=='Contacts'}
+function ok(v){return v!='Nobody'}
 function vConnect(m){
- var l=all().filter(function(c){return c.reg&&c.st});
- m.innerHTML='<div class="h">Status from your contacts</div>'+l.map(function(c){
-  var pv=ok(c.pp),sv=ok(c.sp);
-  return '<div class="row" style="display:block"><div style="display:flex;gap:12px;align-items:center">'+(pv?av(c):'<div class="av">🔒</div>')+'<div class="t"><div>'+esc(c.name)+'</div><div>Photo: '+esc(c.pp||'Contacts')+' · Status: '+esc(c.sp||'Contacts')+'</div></div></div>'+
-  (sv?'<div class="st">'+(c.st.k=='img'?'<div class="tile" style="background:'+c.st.c+'">'+esc(c.st.v)+'</div>':'<div class="tile tx" style="background:'+c.st.c+';color:#fff">'+esc(c.st.v)+'</div>')+(c.bio?'<div class="t" style="flex:1;align-self:center;font-size:14px">'+esc(c.bio)+'</div>':'')+'</div>':'<div class="lock">🔒 '+esc(c.name)+' keeps status private</div>')+'</div>'}).join('')}
+ var l=P.filter(function(p){return p.id!=me.id});
+ m.innerHTML='<button class="btn g big" onclick="openSub(\'mystatus\')">Set my status</button><div class="h">Status from people</div>'+(l.length?l.map(function(p){
+  var pv=ok(p.photo_priv),sv=ok(p.status_priv);
+  return '<div class="row" style="display:block"><div style="display:flex;gap:12px;align-items:center">'+(pv?av(p):'<div class="av">🔒</div>')+'<div class="t"><div>'+esc(nm(p))+'</div><div>Photo: '+esc(p.photo_priv)+' · Status: '+esc(p.status_priv)+'</div></div></div>'+
+  (!sv?'<div class="lock">🔒 Status is private</div>':p.status_text?'<div class="st"><div class="tile'+(p.status_kind=='img'?'':' tx')+'" style="background:'+esc(p.status_color||'#6C63FF')+';color:#fff">'+esc(p.status_text)+'</div></div>':'<div class="lock">No status yet</div>')+'</div>'}).join(''):'<p class="lock">No one has joined yet.</p>')}
 
 /* ---------- sub pages ---------- */
-function sub(h){var o=$('#ov'),d=document.createElement('div');d.className='sub';d.innerHTML=h;o.appendChild(d)}
-function closeSub(){var o=$('#ov');if(o.lastChild)o.lastChild.remove();if(!o.lastChild)view()}
+function sub(h){var d=document.createElement('div');d.className='sub';d.innerHTML=h;$('#ov').appendChild(d)}
+function closeSub(){var o=$('#ov');if(o.lastChild)o.lastChild.remove();if(!o.lastChild){chatId=null;view()}}
 function hd(t){return '<div class="hdr"><button class="bk" onclick="closeSub()">←</button><h1>'+t+'</h1></div>'}
+function fld(k,label,type){sub(hd(label)+'<main><input id="fv" '+(type?'type="'+type+'" ':'')+'value="'+esc(me[k])+'"><button class="btn big" style="margin-top:12px" onclick="var o={};o[\''+k+'\']=$(\'#fv\').value.trim();saveMe(o);closeSub()">Save</button></main>')}
 function openSub(k){
- if(k=='settings'){sub(hd('Settings')+'<main><div class="row" onclick="openSub(\'pic\')"><div class="av">'+esc(S.me.pic)+'</div><div class="t"><div>Profile picture</div><div>Tap to change</div></div></div><div class="row" onclick="openSub(\'name\')"><div class="av">✏️</div><div class="t"><div>Name</div><div>'+esc(S.me.name||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'phone\')"><div class="av">📱</div><div class="t"><div>Phone number</div><div>'+esc(S.me.phone)+'</div></div></div><div class="row" onclick="openSub(\'account\')"><div class="av">🔑</div><div class="t"><div>Account</div><div>Email, nickname, privacy</div></div></div></main>')}
- else if(k=='profile'){sub(hd('Profile')+'<main class="center"><div class="av pic">'+esc(S.me.pic)+'</div><h2>'+esc(S.me.name||'Your name')+'</h2><p class="lock">'+esc(S.me.phone)+'</p><p class="lock">'+esc(S.me.nick?'@'+S.me.nick:'')+'</p></main>')}
- else if(k=='pic'){var em=['🙂','😎','🧑','👩','🌸','🦁','🎙️','🔥'];sub(hd('Profile picture')+'<main class="center"><div class="av pic" id="pp">'+esc(S.me.pic)+'</div><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px">'+em.map(function(e){return '<button class="av" onclick="S.me.pic=\''+e+'\';save();$(\'#pp\').textContent=\''+e+'\'">'+e+'</button>'}).join('')+'</div></main>')}
- else if(k=='name'||k=='phone'){var f=k=='name'?'name':'phone';sub(hd(k=='name'?'Name':'Phone number')+'<main><input id="fv" value="'+esc(S.me[f])+'" '+(f=='phone'?'type="tel"':'')+'><button class="btn big" style="margin-top:12px" onclick="S.me[\''+f+'\']=$(\'#fv\').value.trim();save();toast(\'Saved\');closeSub()">Save</button></main>')}
- else if(k=='account'){sub(hd('Account')+'<main><div class="row" onclick="openSub(\'email\')"><div class="av">✉️</div><div class="t"><div>Email</div><div>'+esc(S.me.email||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'nick\')"><div class="av">🏷️</div><div class="t"><div>Account nickname</div><div>'+esc(S.me.nick||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'privacy\')"><div class="av">🔒</div><div class="t"><div>Privacy settings</div><div>Photo, status, last seen</div></div></div></main>')}
- else if(k=='email'||k=='nick'){var g=k;sub(hd(k=='email'?'Email':'Account nickname')+'<main><input id="fv" value="'+esc(S.me[g])+'" '+(g=='email'?'type="email"':'')+'><button class="btn big" style="margin-top:12px" onclick="S.me[\''+g+'\']=$(\'#fv\').value.trim();save();toast(\'Saved\');closeSub()">Save</button></main>')}
- else if(k=='privacy'){var P=[['photo','Who can see my profile photo'],['status','Who can see my photo, image and text status'],['seen','Who can see my last seen']];
-  sub(hd('Privacy settings')+'<main>'+P.map(function(p){return '<div class="row" style="display:block"><div style="margin-bottom:8px">'+p[1]+'</div><select onchange="S.priv[\''+p[0]+'\']=this.value;save();toast(\'Saved\')">'+['Everyone','Contacts','Nobody'].map(function(o){return '<option'+(S.priv[p[0]]==o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></div>'}).join('')+'</main>')}
+ if(k=='settings')sub(hd('Settings')+'<main><div class="row" onclick="openSub(\'pic\')"><div class="av">'+esc(me.pic)+'</div><div class="t"><div>Profile picture</div><div>Tap to change</div></div></div><div class="row" onclick="fld(\'name\',\'Name\')"><div class="av">✏️</div><div class="t"><div>Name</div><div>'+esc(me.name||'Not set')+'</div></div></div><div class="row" onclick="toast(\'Phone number is your login\')"><div class="av">📱</div><div class="t"><div>Phone number</div><div>'+esc(me.phone)+'</div></div></div><div class="row" onclick="openSub(\'account\')"><div class="av">🔑</div><div class="t"><div>Account</div><div>Email, nickname, privacy</div></div></div></main>');
+ else if(k=='profile')sub(hd('Profile')+'<main class="center"><div class="av pic">'+esc(me.pic)+'</div><h2>'+esc(me.name||'Your name')+'</h2><p class="lock">'+esc(me.phone)+'</p><p class="lock">'+esc(me.nick?'@'+me.nick:'')+'</p></main>');
+ else if(k=='pic'){var em=['🙂','😎','🧑','👩','🌸','🦁','🎙️','🔥'];sub(hd('Profile picture')+'<main class="center"><div class="av pic" id="pp">'+esc(me.pic)+'</div><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px">'+em.map(function(e){return '<button class="av" onclick="$(\'#pp\').textContent=\''+e+'\';saveMe({pic:\''+e+'\'})">'+e+'</button>'}).join('')+'</div></main>')}
+ else if(k=='account')sub(hd('Account')+'<main><div class="row" onclick="fld(\'email\',\'Email\',\'email\')"><div class="av">✉️</div><div class="t"><div>Email</div><div>'+esc(me.email||'Not set')+'</div></div></div><div class="row" onclick="fld(\'nick\',\'Account nickname\')"><div class="av">🏷️</div><div class="t"><div>Account nickname</div><div>'+esc(me.nick||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'privacy\')"><div class="av">🔒</div><div class="t"><div>Privacy settings</div><div>Photo, status, last seen</div></div></div></main>');
+ else if(k=='privacy'){var X=[['photo_priv','Who can see my profile photo'],['status_priv','Who can see my photo, image and text status'],['seen_priv','Who can see my last seen']];
+  sub(hd('Privacy settings')+'<main>'+X.map(function(p){return '<div class="row" style="display:block"><div style="margin-bottom:8px">'+p[1]+'</div><select onchange="var o={};o[\''+p[0]+'\']=this.value;saveMe(o)">'+['Everyone','Contacts','Nobody'].map(function(o){return '<option'+(me[p[0]]==o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></div>'}).join('')+'</main>')}
+ else if(k=='mystatus'){var cs=['#FCA311','#2A9D8F','#6C63FF','#E5446D','#4C9AFF'];
+  sub(hd('My status')+'<main><select id="sk"><option value="txt"'+(me.status_kind=='txt'?' selected':'')+'>Text status</option><option value="img"'+(me.status_kind=='img'?' selected':'')+'>Emoji image status</option></select><input id="st" style="margin-top:8px" placeholder="Status or emoji" value="'+esc(me.status_text)+'"><div style="display:flex;gap:10px;margin:12px 0">'+cs.map(function(c){return '<button class="av" style="background:'+c+'" onclick="window.sc=\''+c+'\';toast(\'Color set\')"></button>'}).join('')+'</div><button class="btn big" onclick="saveMe({status_kind:$(\'#sk\').value,status_text:$(\'#st\').value.trim(),status_color:window.sc||me.status_color||\'#6C63FF\'});closeSub()">Save status</button></main>')}
 }
-load();if(S.login)renderApp();else renderLogin();
+sb.auth.getSession().then(function(r){var s=r.data&&r.data.session;if(s)start(s.user);else renderLogin()});
 </script>
 </body>
 </html>
