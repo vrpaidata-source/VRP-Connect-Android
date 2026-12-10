@@ -56,10 +56,12 @@ nav button.on{color:var(--ink)}nav button.on b{color:var(--acc)}
 .logo{font-size:56px}
 .toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;font-size:14px;z-index:9}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.badge{background:var(--acc);color:#14213D;font-weight:700;border-radius:999px;padding:2px 8px;font-size:12px}.rec{background:#E5446D!important;color:#fff}.m small{opacity:.6;font-size:11px}
 </style>
 </head>
 <body>
 <div id="shell"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -73,7 +75,7 @@ function norm(p){var d=String(p||'').replace(/\D/g,'');return d.length>=10?'+91'
 function pf(id){return P.filter(function(x){return x.id==id})[0]}
 function nm(p){return p.name||p.phone}
 function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;$('#shell').appendChild(d);setTimeout(function(){d.remove()},2200)}
-function av(p,big){return '<div class="av'+(p.id?' reg':'')+(big?' pic':'')+'">'+esc(p.pic||(nm(p)||'?').charAt(0).toUpperCase())+'</div>'}
+function av(p,big){var pic=p.pic||'',img=pic.indexOf('http')==0;return '<div class="av'+(p.id?' reg':'')+(big?' pic':'')+'">'+(img?'<img src="'+esc(pic)+'" style="width:100%;height:100%;object-fit:cover">':esc(pic||(nm(p)||'?').charAt(0).toUpperCase()))+'</div>'}
 
 /* ---------- login (email OTP) ---------- */
 var DEV;try{DEV=localStorage.getItem('vrp_dev');if(!DEV){DEV=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('vrp_dev',DEV)}}catch(e){DEV='d'+Date.now()}
@@ -105,14 +107,14 @@ async function start(u,fresh){
  if(fresh){await sb.from('profiles').update({device_id:DEV}).eq('id',u.id);me.device_id=DEV}
  else if(me.device_id&&me.device_id!=DEV){kick();return}
  renderApp();await refresh();
- if(!subbed){subbed=true;sb.channel('vrp').on('postgres_changes',{event:'*',schema:'public',table:'messages'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'requests'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'profiles'},refresh).subscribe()}}
+ if(!subbed){subbed=true;ping();setInterval(function(){ping();refresh()},60000);sb.channel('vrp').on('postgres_changes',{event:'*',schema:'public',table:'messages'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'requests'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'profiles'},refresh).subscribe()}}
 async function kick(){await sb.auth.signOut();me=null;renderLogin();toast('Signed in on another device. Sign in again')}
 async function logout(){await sb.auth.signOut();me=null;renderLogin()}
 async function refresh(){if(!me)return;
- var a=await Promise.all([sb.from('profiles').select('*'),sb.from('requests').select('*').order('created_at'),sb.from('messages').select('*').order('created_at')]);
- P=a[0].data||[];R=a[1].data||[];M=a[2].data||[];var m2=pf(me.id);if(m2)me=m2;
+ var a=await Promise.all([sb.from('profiles_public').select('*'),sb.from('requests').select('*').order('created_at'),sb.from('messages').select('*').order('created_at'),sb.from('profiles').select('*').eq('id',me.id).single()]);
+ P=a[0].data||[];R=a[1].data||[];M=a[2].data||[];if(a[3].data)me=a[3].data;
  if(me.device_id&&me.device_id!=DEV){kick();return}
- view();if(chatId)drawMsgs()}
+ view();if(chatId){drawMsgs();markRead()}}
 async function saveMe(f){var r=await sb.from('profiles').update(f).eq('id',me.id);if(r.error){toast(r.error.message);return}toast('Saved');await refresh()}
 
 /* ---------- app shell ---------- */
@@ -133,12 +135,39 @@ function partners(){var ids={};R.forEach(function(r){if(r.state!='accepted')retu
 function lastMsg(id){var l=M.filter(function(m){return m.sender==id||m.receiver==id});return l[l.length-1]}
 function vVoice(m){var l=partners();
  m.innerHTML='<div class="voice"><span class="pulse" onclick="this.className=\'\';void this.offsetWidth;this.className=\'pulse\'">🎙️</span><div class="lock">People you have chatted with</div></div>'+
- (l.length?l.map(function(p){var x=lastMsg(p.id);return '<div class="row" onclick="openChat(\''+p.id+'\')">'+av(p)+'<div class="t"><div>'+esc(nm(p))+'</div><div>'+esc(x?x.body:'Request accepted. Say hi')+'</div></div></div>'}).join(''):'<p class="center lock">No chats yet. Use Reach to send a request.</p>')}
+ (l.length?l.map(function(p){var x=lastMsg(p.id),un=M.filter(function(m){return m.sender==p.id&&m.receiver==me.id&&!m.read_at}).length;return '<div class="row" onclick="openChat(\''+p.id+'\')">'+av(p)+'<div class="t"><div>'+esc(nm(p))+'</div><div>'+esc(x?(x.kind=='voice'?'🎤 Voice message':x.body):'Request accepted. Say hi')+'</div></div>'+(un?'<span class="badge">'+un+'</span>':'')+'</div>'}).join(''):'<p class="center lock">No chats yet. Use Reach to send a request.</p>')}
+function seenTxt(p){if(!p||!p.last_seen)return '';var d=new Date(p.last_seen),df=(Date.now()-d)/1000;if(df<150)return 'online';return 'last seen '+(d.toDateString()==new Date().toDateString()?'today ':d.toLocaleDateString()+' ')+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
 function openChat(id){var p=pf(id);chatId=id;
- sub('<div class="hdr"><button class="bk" onclick="closeSub()">←</button><h1>'+esc(nm(p))+'</h1></div><div class="msgs" id="ms"></div><div class="bar"><input id="mi" placeholder="Type a message" onkeydown="if(event.key===\'Enter\')sendMsg()"><button class="btn" onclick="sendMsg()">Send</button></div>');drawMsgs()}
-function drawMsgs(){var e=$('#ms');if(!e)return;e.innerHTML=M.filter(function(x){return x.sender==chatId||x.receiver==chatId}).map(function(x){return '<div class="m '+(x.sender==me.id?'me':'')+'">'+esc(x.body)+'</div>'}).join('');e.scrollTop=e.scrollHeight}
+ sub('<div class="hdr"><button class="bk" onclick="closeSub()">←</button>'+av(p).replace('class="av','style="width:36px;height:36px;font-size:16px" class="av')+'<h1>'+esc(nm(p))+'<small id="cs">'+esc(seenTxt(p))+'</small></h1></div><div class="msgs" id="ms"></div><div class="bar"><input id="mi" placeholder="Type a message" onkeydown="if(event.key===\'Enter\')sendMsg()"><button class="btn" id="mic" onclick="toggleRec()">🎤</button><button class="btn" onclick="sendMsg()">Send</button></div>');drawMsgs();markRead()}
+function drawMsgs(){var e=$('#ms');if(!e)return;var p=pf(chatId);if($('#cs'))$('#cs').textContent=seenTxt(p);
+ if([].some.call(e.querySelectorAll('audio'),function(a){return !a.paused}))return;
+ e.innerHTML=M.filter(function(x){return x.sender==chatId||x.receiver==chatId}).map(function(x){var mine=x.sender==me.id;
+  return '<div class="m '+(mine?'me':'')+'">'+(x.kind=='voice'?'<audio controls preload="none" src="'+esc(x.media_url)+'" style="max-width:210px"></audio>':esc(x.body))+(mine?' <small>'+(x.read_at?'✓✓':'✓')+'</small>':'')+'</div>'}).join('');e.scrollTop=e.scrollHeight}
+async function markRead(){var u=M.filter(function(m){return m.sender==chatId&&m.receiver==me.id&&!m.read_at});if(!u.length)return;
+ await sb.from('messages').update({read_at:new Date().toISOString()}).in('id',u.map(function(m){return m.id}))}
 async function sendMsg(){var i=$('#mi'),v=i.value.trim();if(!v)return;i.value='';
  var r=await sb.from('messages').insert({sender:me.id,receiver:chatId,body:v});if(r.error){toast('Not sent. Request must be accepted first');return}refresh()}
+var rec=null,chunks=[],rt=null;
+async function toggleRec(){var b=$('#mic');if(rec){rec.stop();return}
+ var s;try{s=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){toast('Microphone permission venum');return}
+ var to=chatId,mt=MediaRecorder.isTypeSupported('audio/webm')?'audio/webm':'audio/mp4',t0=Date.now();
+ rec=new MediaRecorder(s,{mimeType:mt});chunks=[];
+ rec.ondataavailable=function(e){chunks.push(e.data)};
+ rec.onstop=async function(){clearInterval(rt);s.getTracks().forEach(function(t){t.stop()});var bb=$('#mic');if(bb){bb.classList.remove('rec');bb.textContent='🎤'}
+  var blob=new Blob(chunks,{type:mt});rec=null;if(blob.size<1000)return;
+  var path=me.id+'/v-'+Date.now()+(mt=='audio/webm'?'.webm':'.m4a');
+  var u=await sb.storage.from('vrp-media').upload(path,blob,{contentType:mt});if(u.error){toast(u.error.message);return}
+  var url=sb.storage.from('vrp-media').getPublicUrl(path).data.publicUrl;
+  var r=await sb.from('messages').insert({sender:me.id,receiver:to,body:'🎤 Voice message',kind:'voice',media_url:url});if(r.error)toast('Not sent');refresh()};
+ rec.start();b.classList.add('rec');
+ rt=setInterval(function(){var sec=Math.floor((Date.now()-t0)/1000),bb=$('#mic');if(bb)bb.textContent='⏹ '+sec+'s';if(sec>=120&&rec)rec.stop()},500)}
+function shrink(file,max){return new Promise(function(res,rej){var im=new Image(),u=URL.createObjectURL(file);im.onload=function(){var k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);c.toBlob(function(b){URL.revokeObjectURL(u);res(b)},'image/jpeg',.82)};im.onerror=rej;im.src=u})}
+async function upImg(file,name,max){try{var b=await shrink(file,max),path=me.id+'/'+name;
+ var u=await sb.storage.from('vrp-media').upload(path,b,{contentType:'image/jpeg',upsert:true});if(u.error){toast(u.error.message);return null}
+ return sb.storage.from('vrp-media').getPublicUrl(path).data.publicUrl+'?v='+Date.now()}catch(e){toast('Image upload failed');return null}}
+async function pickPic(inp){var f=inp.files[0];if(!f)return;var url=await upImg(f,'pic.jpg',256);if(url){await saveMe({pic:url});closeSub()}}
+async function pickStatus(inp){var f=inp.files[0];if(!f)return;var url=await upImg(f,'status-'+Date.now()+'.jpg',800);if(url){await saveMe({status_kind:'img',status_img:url,status_text:$('#st')?$('#st').value.trim():''});closeSub()}}
+function ping(){if(me)sb.from('profiles').update({last_seen:new Date().toISOString()}).eq('id',me.id).then(function(){})}
 
 /* ---------- R: Reach ---------- */
 function vReach(m){
@@ -172,7 +201,7 @@ function vConnect(m){
  m.innerHTML='<button class="btn g big" onclick="openSub(\'mystatus\')">Set my status</button><div class="h">Status from people</div>'+(l.length?l.map(function(p){
   var pv=ok(p.photo_priv),sv=ok(p.status_priv);
   return '<div class="row" style="display:block"><div style="display:flex;gap:12px;align-items:center">'+(pv?av(p):'<div class="av">🔒</div>')+'<div class="t"><div>'+esc(nm(p))+'</div><div>Photo: '+esc(p.photo_priv)+' · Status: '+esc(p.status_priv)+'</div></div></div>'+
-  (!sv?'<div class="lock">🔒 Status is private</div>':p.status_text?'<div class="st"><div class="tile'+(p.status_kind=='img'?'':' tx')+'" style="background:'+esc(p.status_color||'#6C63FF')+';color:#fff">'+esc(p.status_text)+'</div></div>':'<div class="lock">No status yet</div>')+'</div>'}).join(''):'<p class="lock">No one has joined yet.</p>')}
+  (!sv?'<div class="lock">🔒 Status is private</div>':(p.status_text||p.status_img)?'<div class="st">'+(p.status_img&&p.status_kind=='img'?'<div style="flex:1"><img src="'+esc(p.status_img)+'" style="width:100%;max-height:260px;object-fit:cover;border-radius:12px">'+(p.status_text?'<div class="lock">'+esc(p.status_text)+'</div>':'')+'</div>':'<div class="tile'+(p.status_kind=='img'?'':' tx')+'" style="background:'+esc(p.status_color||'#6C63FF')+';color:#fff">'+esc(p.status_text)+'</div>')+'</div>':'<div class="lock">No status yet</div>')+'</div>'}).join(''):'<p class="lock">No one has joined yet.</p>')}
 
 /* ---------- sub pages ---------- */
 function sub(h){var d=document.createElement('div');d.className='sub';d.innerHTML=h;$('#ov').appendChild(d)}
@@ -180,14 +209,14 @@ function closeSub(){var o=$('#ov');if(o.lastChild)o.lastChild.remove();if(!o.las
 function hd(t){return '<div class="hdr"><button class="bk" onclick="closeSub()">←</button><h1>'+t+'</h1></div>'}
 function fld(k,label,type){sub(hd(label)+'<main><input id="fv" '+(type?'type="'+type+'" ':'')+'value="'+esc(me[k])+'"><button class="btn big" style="margin-top:12px" onclick="var o={};o[\''+k+'\']=$(\'#fv\').value.trim();saveMe(o);closeSub()">Save</button></main>')}
 function openSub(k){
- if(k=='settings')sub(hd('Settings')+'<main><div class="row" onclick="openSub(\'pic\')"><div class="av">'+esc(me.pic)+'</div><div class="t"><div>Profile picture</div><div>Tap to change</div></div></div><div class="row" onclick="fld(\'name\',\'Name\')"><div class="av">✏️</div><div class="t"><div>Name</div><div>'+esc(me.name||'Not set')+'</div></div></div><div class="row" onclick="toast(\'Phone number is your login\')"><div class="av">📱</div><div class="t"><div>Phone number</div><div>'+esc(me.phone)+'</div></div></div><div class="row" onclick="openSub(\'account\')"><div class="av">🔑</div><div class="t"><div>Account</div><div>Email, nickname, privacy</div></div></div></main>');
- else if(k=='profile')sub(hd('Profile')+'<main class="center"><div class="av pic">'+esc(me.pic)+'</div><h2>'+esc(me.name||'Your name')+'</h2><p class="lock">'+esc(me.phone)+'</p><p class="lock">'+esc(me.nick?'@'+me.nick:'')+'</p></main>');
- else if(k=='pic'){var em=['🙂','😎','🧑','👩','🌸','🦁','🎙️','🔥'];sub(hd('Profile picture')+'<main class="center"><div class="av pic" id="pp">'+esc(me.pic)+'</div><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px">'+em.map(function(e){return '<button class="av" onclick="$(\'#pp\').textContent=\''+e+'\';saveMe({pic:\''+e+'\'})">'+e+'</button>'}).join('')+'</div></main>')}
+ if(k=='settings')sub(hd('Settings')+'<main><div class="row" onclick="openSub(\'pic\')">'+av(me)+'<div class="t"><div>Profile picture</div><div>Tap to change</div></div></div><div class="row" onclick="fld(\'name\',\'Name\')"><div class="av">✏️</div><div class="t"><div>Name</div><div>'+esc(me.name||'Not set')+'</div></div></div><div class="row" onclick="toast(\'Phone number is your login\')"><div class="av">📱</div><div class="t"><div>Phone number</div><div>'+esc(me.phone)+'</div></div></div><div class="row" onclick="openSub(\'account\')"><div class="av">🔑</div><div class="t"><div>Account</div><div>Email, nickname, privacy</div></div></div></main>');
+ else if(k=='profile')sub(hd('Profile')+'<main class="center">'+av(me,1)+'<h2>'+esc(me.name||'Your name')+'</h2><p class="lock">'+esc(me.phone)+'</p><p class="lock">'+esc(me.nick?'@'+me.nick:'')+'</p></main>');
+ else if(k=='pic'){var em=['🙂','😎','🧑','👩','🌸','🦁','🎙️','🔥'];sub(hd('Profile picture')+'<main class="center"><div id="pp">'+av(me,1)+'</div><label class="btn" style="display:inline-block;margin-top:6px">📷 Upload photo<input type="file" accept="image/*" hidden onchange="pickPic(this)"></label><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px">'+em.map(function(e){return '<button class="av" onclick="saveMe({pic:\''+e+'\'});closeSub()">'+e+'</button>'}).join('')+'</div></main>')}
  else if(k=='account')sub(hd('Account')+'<main><div class="row" onclick="toast(\'Email is your login\')"><div class="av">✉️</div><div class="t"><div>Email</div><div>'+esc(me.email||'Not set')+'</div></div></div><div class="row" onclick="fld(\'nick\',\'Account nickname\')"><div class="av">🏷️</div><div class="t"><div>Account nickname</div><div>'+esc(me.nick||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'privacy\')"><div class="av">🔒</div><div class="t"><div>Privacy settings</div><div>Photo, status, last seen</div></div></div></main>');
  else if(k=='privacy'){var X=[['photo_priv','Who can see my profile photo'],['status_priv','Who can see my photo, image and text status'],['seen_priv','Who can see my last seen']];
   sub(hd('Privacy settings')+'<main>'+X.map(function(p){return '<div class="row" style="display:block"><div style="margin-bottom:8px">'+p[1]+'</div><select onchange="var o={};o[\''+p[0]+'\']=this.value;saveMe(o)">'+['Everyone','Contacts','Nobody'].map(function(o){return '<option'+(me[p[0]]==o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></div>'}).join('')+'</main>')}
  else if(k=='mystatus'){var cs=['#FCA311','#2A9D8F','#6C63FF','#E5446D','#4C9AFF'];
-  sub(hd('My status')+'<main><select id="sk"><option value="txt"'+(me.status_kind=='txt'?' selected':'')+'>Text status</option><option value="img"'+(me.status_kind=='img'?' selected':'')+'>Emoji image status</option></select><input id="st" style="margin-top:8px" placeholder="Status or emoji" value="'+esc(me.status_text)+'"><div style="display:flex;gap:10px;margin:12px 0">'+cs.map(function(c){return '<button class="av" style="background:'+c+'" onclick="window.sc=\''+c+'\';toast(\'Color set\')"></button>'}).join('')+'</div><button class="btn big" onclick="saveMe({status_kind:$(\'#sk\').value,status_text:$(\'#st\').value.trim(),status_color:window.sc||me.status_color||\'#6C63FF\'});closeSub()">Save status</button></main>')}
+  sub(hd('My status')+'<main><select id="sk"><option value="txt"'+(me.status_kind=='txt'?' selected':'')+'>Text status</option><option value="img"'+(me.status_kind=='img'?' selected':'')+'>Emoji image status</option></select><input id="st" style="margin-top:8px" placeholder="Status or emoji" value="'+esc(me.status_text)+'"><div style="display:flex;gap:10px;margin:12px 0">'+cs.map(function(c){return '<button class="av" style="background:'+c+'" onclick="window.sc=\''+c+'\';toast(\'Color set\')"></button>'}).join('')+'</div><label class="btn g big" style="display:block;text-align:center;margin-bottom:10px">🖼️ Upload status image<input type="file" accept="image/*" hidden onchange="pickStatus(this)"></label><button class="btn big" onclick="saveMe({status_kind:$(\'#sk\').value,status_text:$(\'#st\').value.trim(),status_color:window.sc||me.status_color||\'#6C63FF\'});closeSub()">Save status</button></main>')}
 }
 sb.auth.getSession().then(function(r){var s=r.data&&r.data.session;if(s)start(s.user);else renderLogin()});
 </script>
