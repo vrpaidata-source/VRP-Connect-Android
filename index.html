@@ -61,6 +61,8 @@ nav button.on{color:var(--ink)}nav button.on b{color:var(--acc)}
 <body>
 <div id="shell"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 var $=function(s){return document.querySelector(s)};
 function esc(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML}
@@ -73,25 +75,44 @@ function nm(p){return p.name||p.phone}
 function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;$('#shell').appendChild(d);setTimeout(function(){d.remove()},2200)}
 function av(p,big){return '<div class="av'+(p.id?' reg':'')+(big?' pic':'')+'">'+esc(p.pic||(nm(p)||'?').charAt(0).toUpperCase())+'</div>'}
 
-/* ---------- login ---------- */
+/* ---------- login (email OTP) ---------- */
+var DEV;try{DEV=localStorage.getItem('vrp_dev');if(!DEV){DEV=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('vrp_dev',DEV)}}catch(e){DEV='d'+Date.now()}
+var mode='in';
 function renderLogin(){
- $('#shell').innerHTML='<div id="login"><div class="logo">🎙️</div><h1>VRP CONNECT</h1><p>Voice Reach People Connect</p><div id="lf"></div></div>';step=1;lf()}
+ $('#shell').innerHTML='<div id="login"><div class="logo">🎙️</div><h1>VRP CONNECT</h1><p>Voice Reach People Connect</p><div style="display:flex;gap:8px"><button class="btn'+(mode=='in'?'':' g')+'" style="flex:1" onclick="mode=\'in\';renderLogin()">Sign in</button><button class="btn'+(mode=='up'?'':' g')+'" style="flex:1" onclick="mode=\'up\';renderLogin()">Sign up</button></div><div id="lf"></div></div>';step=1;lf()}
+function mask(e){return e.replace(/^(.{1,2}).*(@.*)$/,'$1***$2')}
 function lf(){
- if(step==1)$('#lf').innerHTML='<input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number (10 digits)"><button class="btn big" style="margin-top:12px" onclick="sendOtp()">Send OTP</button>';
- else $('#lf').innerHTML='<p style="margin-bottom:8px">OTP sent to '+esc(pend)+'</p><input id="otp" type="tel" inputmode="numeric" maxlength="6" placeholder="OTP"><button class="btn big" style="margin-top:12px" onclick="verify()">Verify and sign in</button><button class="btn g big" style="margin-top:8px" onclick="step=1;lf()">Change number</button>'}
-async function sendOtp(){var p=norm($('#ph').value);if(!p||$('#ph').value.replace(/\D/g,'').length!=10){toast('Enter a 10-digit mobile number');return}
- pend=p;var r=await sb.auth.signInWithOtp({phone:p});if(r.error){toast(r.error.message);return}step=2;lf()}
-async function verify(){var r=await sb.auth.verifyOtp({phone:pend,token:$('#otp').value.trim(),type:'sms'});
- if(r.error){toast(r.error.message);return}start(r.data.user)}
-async function start(u){
- var r=await sb.from('profiles').select('*').eq('id',u.id).maybeSingle();me=r.data;
- if(!me){var i=await sb.from('profiles').insert({id:u.id,phone:norm(u.phone||pend)}).select().single();if(i.error){toast(i.error.message);return}me=i.data}
+ if(step==1)$('#lf').innerHTML=(mode=='up'?'<input id="nm" placeholder="Your name" style="margin-bottom:8px">':'')+'<input id="ph" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number (10 digits)" style="margin-bottom:8px">'+(mode=='up'?'<input id="em" type="email" placeholder="Email">':'')+'<button class="btn big" style="margin-top:12px" onclick="sendOtp()">'+(mode=='up'?'Send OTP to email':'Send OTP to registered email')+'</button>';
+ else $('#lf').innerHTML='<p style="margin-bottom:8px">OTP sent to '+esc(mask(pend))+'. Check inbox and spam.</p><input id="otp" type="tel" inputmode="numeric" maxlength="8" placeholder="OTP"><button class="btn big" style="margin-top:12px" onclick="verify()">Verify and continue</button><button class="btn g big" style="margin-top:8px" onclick="step=1;lf()">Change number</button>'}
+async function sendOtp(){
+ var raw=$('#ph').value.replace(/\D/g,''),ph=norm(raw),email,o={shouldCreateUser:mode=='up'};
+ if(raw.length!=10||!ph){toast('Enter a 10-digit mobile number');return}
+ if(mode=='up'){email=$('#em').value.trim().toLowerCase();var n=$('#nm').value.trim();
+  if(!/^\S+@\S+\.\S+$/.test(email)){toast('Enter a valid email');return}
+  if(!n){toast('Enter your name');return}
+  var c=await sb.rpc('phone_taken',{p:ph});if(c.data===true){toast('This mobile number is already registered');return}
+  o.data={phone:ph,name:n}}
+ else{var q=await sb.rpc('email_for_phone',{p:ph});if(!q.data){toast('Mobile number not registered. Please sign up');return}email=q.data}
+ var r=await sb.auth.signInWithOtp({email:email,options:o});
+ if(r.error){toast(r.error.message);return}
+ pend=email;step=2;lf()}
+async function verify(){var r=await sb.auth.verifyOtp({email:pend,token:$('#otp').value.trim(),type:'email'});
+ if(r.error){toast(r.error.message);return}start(r.data.user,true)}
+async function start(u,fresh){
+ var r=await sb.from('profiles').select('*').eq('id',u.id).maybeSingle();me=r.data;var md=u.user_metadata||{};
+ if(!me){var i=await sb.from('profiles').insert({id:u.id,phone:norm(md.phone),name:md.name||'',email:u.email}).select().single();
+  if(i.error){toast('Mobile number already registered or invalid');await sb.auth.signOut();renderLogin();return}me=i.data}
+ if(fresh){await sb.from('profiles').update({device_id:DEV}).eq('id',u.id);me.device_id=DEV}
+ else if(me.device_id&&me.device_id!=DEV){kick();return}
  renderApp();await refresh();
- if(!subbed){subbed=true;sb.channel('vrp').on('postgres_changes',{event:'*',schema:'public',table:'messages'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'requests'},refresh).subscribe()}}
+ if(!subbed){subbed=true;sb.channel('vrp').on('postgres_changes',{event:'*',schema:'public',table:'messages'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'requests'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'profiles'},refresh).subscribe()}}
+async function kick(){await sb.auth.signOut();me=null;renderLogin();toast('Signed in on another device. Sign in again')}
 async function logout(){await sb.auth.signOut();me=null;renderLogin()}
 async function refresh(){if(!me)return;
  var a=await Promise.all([sb.from('profiles').select('*'),sb.from('requests').select('*').order('created_at'),sb.from('messages').select('*').order('created_at')]);
- P=a[0].data||[];R=a[1].data||[];M=a[2].data||[];me=pf(me.id)||me;view();if(chatId)drawMsgs()}
+ P=a[0].data||[];R=a[1].data||[];M=a[2].data||[];var m2=pf(me.id);if(m2)me=m2;
+ if(me.device_id&&me.device_id!=DEV){kick();return}
+ view();if(chatId)drawMsgs()}
 async function saveMe(f){var r=await sb.from('profiles').update(f).eq('id',me.id);if(r.error){toast(r.error.message);return}toast('Saved');await refresh()}
 
 /* ---------- app shell ---------- */
@@ -162,7 +183,7 @@ function openSub(k){
  if(k=='settings')sub(hd('Settings')+'<main><div class="row" onclick="openSub(\'pic\')"><div class="av">'+esc(me.pic)+'</div><div class="t"><div>Profile picture</div><div>Tap to change</div></div></div><div class="row" onclick="fld(\'name\',\'Name\')"><div class="av">✏️</div><div class="t"><div>Name</div><div>'+esc(me.name||'Not set')+'</div></div></div><div class="row" onclick="toast(\'Phone number is your login\')"><div class="av">📱</div><div class="t"><div>Phone number</div><div>'+esc(me.phone)+'</div></div></div><div class="row" onclick="openSub(\'account\')"><div class="av">🔑</div><div class="t"><div>Account</div><div>Email, nickname, privacy</div></div></div></main>');
  else if(k=='profile')sub(hd('Profile')+'<main class="center"><div class="av pic">'+esc(me.pic)+'</div><h2>'+esc(me.name||'Your name')+'</h2><p class="lock">'+esc(me.phone)+'</p><p class="lock">'+esc(me.nick?'@'+me.nick:'')+'</p></main>');
  else if(k=='pic'){var em=['🙂','😎','🧑','👩','🌸','🦁','🎙️','🔥'];sub(hd('Profile picture')+'<main class="center"><div class="av pic" id="pp">'+esc(me.pic)+'</div><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px">'+em.map(function(e){return '<button class="av" onclick="$(\'#pp\').textContent=\''+e+'\';saveMe({pic:\''+e+'\'})">'+e+'</button>'}).join('')+'</div></main>')}
- else if(k=='account')sub(hd('Account')+'<main><div class="row" onclick="fld(\'email\',\'Email\',\'email\')"><div class="av">✉️</div><div class="t"><div>Email</div><div>'+esc(me.email||'Not set')+'</div></div></div><div class="row" onclick="fld(\'nick\',\'Account nickname\')"><div class="av">🏷️</div><div class="t"><div>Account nickname</div><div>'+esc(me.nick||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'privacy\')"><div class="av">🔒</div><div class="t"><div>Privacy settings</div><div>Photo, status, last seen</div></div></div></main>');
+ else if(k=='account')sub(hd('Account')+'<main><div class="row" onclick="toast(\'Email is your login\')"><div class="av">✉️</div><div class="t"><div>Email</div><div>'+esc(me.email||'Not set')+'</div></div></div><div class="row" onclick="fld(\'nick\',\'Account nickname\')"><div class="av">🏷️</div><div class="t"><div>Account nickname</div><div>'+esc(me.nick||'Not set')+'</div></div></div><div class="row" onclick="openSub(\'privacy\')"><div class="av">🔒</div><div class="t"><div>Privacy settings</div><div>Photo, status, last seen</div></div></div></main>');
  else if(k=='privacy'){var X=[['photo_priv','Who can see my profile photo'],['status_priv','Who can see my photo, image and text status'],['seen_priv','Who can see my last seen']];
   sub(hd('Privacy settings')+'<main>'+X.map(function(p){return '<div class="row" style="display:block"><div style="margin-bottom:8px">'+p[1]+'</div><select onchange="var o={};o[\''+p[0]+'\']=this.value;saveMe(o)">'+['Everyone','Contacts','Nobody'].map(function(o){return '<option'+(me[p[0]]==o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></div>'}).join('')+'</main>')}
  else if(k=='mystatus'){var cs=['#FCA311','#2A9D8F','#6C63FF','#E5446D','#4C9AFF'];
