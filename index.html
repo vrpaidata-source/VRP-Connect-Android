@@ -25,7 +25,7 @@ nav button.on{color:var(--ink)}nav button.on b{color:var(--acc)}
 .row{display:flex;align-items:center;gap:12px;padding:11px 12px;background:var(--card);border-radius:14px;margin-bottom:8px}
 .row .t{flex:1;min-width:0}.row .t div:first-child{font-weight:600}.row .t div+div{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .av{width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-weight:700;flex:none;overflow:hidden;font-size:20px}
-.av.st{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--rc,#FCA311);cursor:pointer}
+.av.stz{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--rc,#FCA311);cursor:pointer}
 .btn{background:var(--acc);color:#14213D;font-weight:700;padding:9px 16px;border-radius:999px;font-size:14px}
 .btn.g{background:none;border:1px solid var(--line);color:var(--ink)}
 .big{width:100%;padding:14px;border-radius:14px;font-size:16px}
@@ -45,7 +45,7 @@ nav button.on{color:var(--ink)}nav button.on b{color:var(--acc)}
 .m.me{align-self:flex-end;background:var(--acc);color:#14213D}
 .bar{display:flex;gap:8px;padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 8px);background:var(--card)}
 .bar input{border-radius:999px}
-.st{display:flex;gap:10px;margin-top:8px}
+.st{display:flex;gap:10px;margin-top:8px}.sc.tx{background:linear-gradient(135deg,#6C63FF,#E5446D);padding:28px;text-align:center}.sc.tx .tt{font-size:26px;font-weight:700;line-height:1.35;word-break:break-word;max-height:70%;overflow:auto}
 .tile{flex:1;aspect-ratio:1;border-radius:12px;display:grid;place-items:center;font-size:34px}
 .tile.tx{font-size:14px;padding:10px;text-align:center;font-weight:600}
 .lock{color:var(--mut);font-size:13px;margin-top:6px}
@@ -83,7 +83,7 @@ function nm(p){return p.name||p.phone}
 function toast(t){var d=document.createElement('div');d.className='toast';d.textContent=t;$('#shell').appendChild(d);setTimeout(function(){d.remove()},2200)}
 function hasSt(p){if(!p||!p.id)return false;var on=p.status_kind=='img'?(p.status_img||p.status_text):p.status_text;if(!on)return false;if(p.id!=me.id&&(p.status_priv=='Nobody'||(p.status_priv=='Contacts'&&!canChat(p.id))))return false;return true}
 function av(p,big,xs){var pic=p.pic||'',img=pic.indexOf('http')==0,s=hasSt(p),ini=esc((nm(p)||'?').charAt(0).toUpperCase());
-return '<div class="av'+(s?' st':'')+(big?' pic':'')+'" style="'+(xs||'')+(s?';--rc:'+esc(p.status_color||'#FCA311'):'')+'"'+(s?' data-act="viewStatus" data-a="'+p.id+'"':'')+'>'+(img?'<img src="'+esc(pic)+'" alt="'+ini.replace(/"/g,'&quot;')+'" style="width:100%;height:100%;object-fit:cover" onerror="this.parentNode.textContent=this.alt">':esc(pic||ini))+'</div>'}
+return '<div class="av'+(s?' stz':'')+(big?' pic':'')+'" style="'+(xs||'')+(s?';--rc:'+esc(p.status_color||'#FCA311'):'')+'"'+(s?' data-act="viewStatus" data-a="'+p.id+'"':'')+'>'+(img?'<img src="'+esc(pic)+'" alt="'+ini.replace(/"/g,'&quot;')+'" style="width:100%;height:100%;object-fit:cover" onerror="this.parentNode.textContent=this.alt">':esc(pic||ini))+'</div>'}
 
 /* ---------- login (email OTP) ---------- */
 var DEV;try{DEV=localStorage.getItem('vrp_dev');if(!DEV){DEV=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('vrp_dev',DEV)}}catch(e){DEV='d'+Date.now()}
@@ -193,7 +193,9 @@ async function upImg(file,name,max){try{var b=await shrink(file,max),path=me.id+
  var u=await sb.storage.from('vrp-media').upload(path,b,{contentType:'image/jpeg',upsert:true});if(u.error){toast(u.error.message);return null}
  return sb.storage.from('vrp-media').getPublicUrl(path).data.publicUrl+'?v='+Date.now()}catch(e){toast('Image upload failed');return null}}
 async function pickPic(inp){var f=inp.files[0];if(!f)return;if(!await safeImg(f))return;var url=await upImg(f,'pic.jpg',256);if(url){await saveMe({pic:url});closeSub()}}
-async function pickStatus(inp){var f=inp.files[0];if(!f)return;var url=await upImg(f,'status-'+Date.now()+'.jpg',800);if(url){await saveMe({status_kind:'img',status_img:url,status_text:$('#st')?$('#st').value.trim():''});closeSub()}}
+async function pickStatus(inp){var f=inp.files[0];if(!f)return;var tx=$('#st')?$('#st').value.trim():'';if(!clean(tx,null))return;toast('Safety check…');if(!await safeImg(f))return;var url=await upImg(f,'status-'+Date.now()+'.jpg',800);if(url){await saveMe({status_kind:'img',status_img:url,status_text:tx});closeSub()}}
+function saveStatus(){var t=$('#st').value.trim();if(!clean(t,null))return;saveMe({status_kind:$('#sk').value,status_text:t,status_color:window.sc||me.status_color||'#6C63FF'});closeSub()}
+function saveFld(k){var v=$('#fv').value.trim();if(!clean(v,null))return;var o={};o[k]=v;saveMe(o);closeSub()}
 function ping(){if(me)sb.from('profiles').update({last_seen:new Date().toISOString()}).eq('id',me.id).then(function(){})}
 
 /* ---------- R: Reach ---------- */
@@ -221,7 +223,7 @@ function ok(v){return v!='Nobody'}
 function sub(h){var d=document.createElement('div');d.className='sub';d.innerHTML=h;$('#ov').appendChild(d)}
 function closeSub(){closeMm();closeMenu();var o=$('#ov');if(o.lastChild)o.lastChild.remove();if(!o.lastChild){chatId=null;if(tch){sb.removeChannel(tch);tch=null}replyTo=null;view()}}
 function hd(t){return '<div class="hdr"><button class="bk" onclick="closeSub()">←</button><h1>'+t+'</h1></div>'}
-function fld(k,label,type){sub(hd(label)+'<main><input id="fv" '+(type?'type="'+type+'" ':'')+'value="'+esc(me[k])+'"><button class="btn big" style="margin-top:12px" onclick="var o={};o[\''+k+'\']=$(\'#fv\').value.trim();saveMe(o);closeSub()">Save</button></main>')}
+function fld(k,label,type){sub(hd(label)+'<main><input id="fv" '+(type?'type="'+type+'" ':'')+'value="'+esc(me[k])+'"><button class="btn big" style="margin-top:12px" onclick="saveFld(\''+k+'\')">Save</button></main>')}
 function openSub(k){
  if(k=='addphone')sub(hd('Add mobile number')+'<main><p class="lock" style="margin-bottom:8px">Your mobile number is needed so friends can find you.</p><input id="ap" type="tel" inputmode="numeric" maxlength="10" placeholder="Mobile number (10 digits)"><button class="btn big" style="margin-top:12px" onclick="savePhone()">Save</button></main>');
  else if(k=='settings')sub(hd('Settings')+'<main><div class="row" onclick="openSub(\'pic\')">'+av(me)+'<div class="t"><div>Profile picture</div><div>Tap to change</div></div></div><div class="row" onclick="fld(\'name\',\'Name\')"><div class="av">✏️</div><div class="t"><div>Name</div><div>'+esc(me.name||'Not set')+'</div></div></div><div class="row" onclick="if(!me.phone)openSub(\'addphone\');else toast(\'Mobile number cannot be changed\')"><div class="av">📱</div><div class="t"><div>Phone number</div><div>'+esc(me.phone||'Tap to add')+'</div></div></div><div class="row" onclick="openSub(\'account\')"><div class="av">🔑</div><div class="t"><div>Account</div><div>Email, nickname, privacy</div></div></div><div class="row" onclick="openSub(\'blocked\')"><div class="av">🚫</div><div class="t"><div>Blocked users</div><div>Unblock people you blocked</div></div></div></main>');
@@ -232,7 +234,7 @@ function openSub(k){
  else if(k=='privacy'){var X=[['photo_priv','Who can see my profile photo'],['status_priv','Who can see my photo, image and text status'],['seen_priv','Who can see my last seen']];
   sub(hd('Privacy settings')+'<main>'+X.map(function(p){return '<div class="row" style="display:block"><div style="margin-bottom:8px">'+p[1]+'</div><select onchange="var o={};o[\''+p[0]+'\']=this.value;saveMe(o)">'+['Everyone','Contacts','Nobody'].map(function(o){return '<option'+(me[p[0]]==o?' selected':'')+'>'+o+'</option>'}).join('')+'</select></div>'}).join('')+(me.gender=='Female'?'<div class="row sw"><span>Only women can send me requests</span><input type="checkbox" style="width:24px;height:24px" '+(me.women_only?'checked':'')+' onchange="saveMe({women_only:this.checked})"></div>':'')+'</main>')}
  else if(k=='mystatus'){var cs=['#FCA311','#2A9D8F','#6C63FF','#E5446D','#4C9AFF'];
-  sub(hd('My status')+'<main><select id="sk"><option value="txt"'+(me.status_kind=='txt'?' selected':'')+'>Text status</option><option value="img"'+(me.status_kind=='img'?' selected':'')+'>Emoji image status</option></select><input id="st" style="margin-top:8px" placeholder="Status or emoji" value="'+esc(me.status_text)+'"><div style="display:flex;gap:10px;margin:12px 0">'+cs.map(function(c){return '<button class="av" style="background:'+c+'" onclick="window.sc=\''+c+'\';toast(\'Color set\')"></button>'}).join('')+'</div><label class="btn g big" style="display:block;text-align:center;margin-bottom:10px">🖼️ Upload status image<input type="file" accept="image/*" hidden onchange="pickStatus(this)"></label><button class="btn big" onclick="saveMe({status_kind:$(\'#sk\').value,status_text:$(\'#st\').value.trim(),status_color:window.sc||me.status_color||\'#6C63FF\'});closeSub()">Save status</button><button class="btn g big" style="margin-top:8px" onclick="saveMe({status_text:\'\',status_img:null});closeSub()">Remove status</button></main>')}
+  sub(hd('My status')+'<main><select id="sk"><option value="txt"'+(me.status_kind=='txt'?' selected':'')+'>Text status</option><option value="img"'+(me.status_kind=='img'?' selected':'')+'>Emoji image status</option></select><input id="st" style="margin-top:8px" placeholder="Status or emoji" value="'+esc(me.status_text)+'"><div style="display:flex;gap:10px;margin:12px 0">'+cs.map(function(c){return '<button class="av" style="background:'+c+'" onclick="window.sc=\''+c+'\';toast(\'Color set\')"></button>'}).join('')+'</div><label class="btn g big" style="display:block;text-align:center;margin-bottom:10px">🖼️ Upload status image<input type="file" accept="image/*" hidden onchange="pickStatus(this)"></label><button class="btn big" onclick="saveStatus()">Save status</button><button class="btn g big" style="margin-top:8px" onclick="saveMe({status_text:\'\',status_img:null});closeSub()">Remove status</button></main>')}
 }
 /* ===== UPGRADE v2 ===== */
 var REF="";try{var q0=new URLSearchParams(location.search).get("ref");if(q0)localStorage.setItem("vrp_ref",q0);REF=localStorage.getItem("vrp_ref")||""}catch(e){}
@@ -245,13 +247,35 @@ function tm(d){return new Date(d).toLocaleTimeString([],{hour:"2-digit",minute:"
 function dt(d){var a=new Date(d);return a.toDateString()==new Date().toDateString()?tm(d):a.toDateString()==new Date(Date.now()-864e5).toDateString()?"Yesterday":a.toLocaleDateString()}
 
 /* ---- safety ---- */
-var BAD=/\b(fuck\w*|fck|bitch|slut|whore|bastard|nude|nudes|dick|pussy|boobs?|cock|asshole|sex chat|randi|sunni|otha|ommala|oombu|poolu|thevudiya|porn|horny|thevidiya|thevdiya|punda|pundai|koothi|gommala|myru|mayiru)\b|புண்ட|ஓத்த|சுன்னி|தேவடியா|கூதி|ஓழ்/i;
+var BADT=/புண்ட|ஓத்த|சுன்னி|தேவடியா|கூதி|ஓழ்/;
+var LEET={'@':'a','4':'a','3':'e','1':'i','!':'i','|':'i','0':'o','$':'s','5':'s','7':'t','+':'t','€':'e'};
+var NL='a-z\\u0b80-\\u0bff',SY='[^'+NL+'\\s]';
+function fold(t){return String(t||'').normalize('NFKD').replace(/[\u0300-\u036f\u200b-\u200f\u2060\ufeff\u00ad]/g,'').toLowerCase().replace(/[@43015!|$+7€]/g,function(c){return LEET[c]||c})}
+function mkw(w,loose){var a=w.split('');return new RegExp((loose?'':'(?:^|[^'+NL+'])')+a.map(function(c,k){var m=k>0&&k<a.length-1;return m?'(?:'+c+'+|'+SY+')':c+'+'}).join('[^'+NL+'\\s]*')+(loose?'':'(?:$|[^'+NL+'])'),'i')}
+var STRONG=['fuck','fck','bitch','pussy','whore','slut','bastard','asshole','porn','pundai','punda','thevudiya','thevidiya','thevdiya','ommala','gommala','koothi','oombu','mayiru'].map(function(w){return mkw(w,1)}).concat([/(?:^|[^a-z])sex[^a-z\u0b80-\u0bff]{0,3}chat/i]);
+var WEAK=['dick','cock','boob','boobs','nude','nudes','randi','sunni','otha','poolu','horny','myru'].map(function(w){return mkw(w,0)});
+function badTxt(t){var f=fold(t);if(!f)return false;
+ var g=f.replace(/(?:^|\s)((?:[a-z][\s.\-_*,]+){3,}[a-z])(?=\s|$)/g,function(m,x){return ' '+x.replace(/[^a-z]/g,'')+' '});
+ var tm=f.replace(/[^\u0b80-\u0bff\sa-z0-9]/g,'');
+ if(BADT.test(f)||BADT.test(tm))return true;
+ return [f,g].some(function(x){return STRONG.some(function(r){return r.test(x)})||WEAK.some(function(r){return r.test(x)})})}
 function warn(m){var d=document.createElement('div');d.className='mdl';d.innerHTML='<div><h3 style="color:#E5446D">⚠️ நீங்கள் செய்வது தவறு</h3><p style="margin:8px 0">'+esc(m)+'</p><p class="lock">You are doing something wrong. Repeated violations will suspend your account.</p><button class="btn big" style="margin-top:12px" onclick="this.closest(\'.mdl\').remove()">OK, புரிந்தது</button></div>';$('#shell').appendChild(d)}
 function flag(kind,to,sample){sb.from("safety_alerts").insert({sender:me.id,receiver:to||null,kind:kind,sample:sample?String(sample).slice(0,1500):null}).then(function(){})}
-function clean(t,to){if(BAD.test(t)){warn("Abusive or sexual language is not allowed on VRP CONNECT.");flag("abuse",to,t);return false}return true}
+function clean(t,to){if(badTxt(t)){warn("Abusive or sexual language is not allowed on VRP CONNECT.");flag("abuse",to,t);return false}return true}
 var nsfwP=null;
-function loadNsfw(){if(nsfwP)return nsfwP;nsfwP=new Promise(function(ok){var a=["https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js","https://cdn.jsdelivr.net/npm/nsfwjs@4.2.0/dist/browser/nsfwjs.min.js"],n=0;
- (function nx(){if(n>=a.length){if(!window.nsfwjs)return ok(null);nsfwjs.load().then(ok).catch(function(){ok(null)});return}var s=document.createElement("script");s.src=a[n++];s.onload=nx;s.onerror=function(){ok(null)};document.head.appendChild(s)})()});
+function jsLoad(u){return new Promise(function(ok,no){var x=document.createElement("script"),t=setTimeout(function(){no("timeout")},30000);x.src=u;x.onload=function(){clearTimeout(t);ok()};x.onerror=function(){clearTimeout(t);x.remove();no("err")};document.head.appendChild(x)})}
+function loadNsfw(){if(nsfwP)return nsfwP;
+ nsfwP=(async function(){
+  var C=[["https://cdn.jsdelivr.net/npm","https://unpkg.com","https://fastly.jsdelivr.net/npm"]][0];
+  for(var k=0;k<C.length;k++){var b=C[k];
+   try{if(!window.tf)await jsLoad(b+"/@tensorflow/tfjs@4.22.0/dist/tf.min.js");if(!window.nsfwjs)await jsLoad(b+"/nsfwjs@4.2.0/dist/browser/nsfwjs.min.js")}catch(e){continue}
+   var tries=[function(){return nsfwjs.load()},function(){return nsfwjs.load("MobileNetV2")},function(){return nsfwjs.load(b+"/nsfwjs@4.2.0/models/mobilenet_v2/",{type:"graph"})}];
+   for(var r=0;r<2;r++){
+    for(var q=0;q<tries.length;q++){try{var m=await tries[q]();if(m)return m}catch(e){console.warn("nsfw load",e)}}
+    try{await tf.setBackend("cpu");await tf.ready()}catch(e){break}
+   }
+  }
+  return null})();
  nsfwP.then(function(m){if(!m)nsfwP=null});return nsfwP}
 function unsafe(p){return p.some(function(x){return((x.className=="Porn"||x.className=="Hentai")&&x.probability>.5)||(x.className=="Sexy"&&x.probability>.7)})}
 async function safeImg(f,to){var m=await loadNsfw();if(!m){toast("Safety check unavailable. Try again");return false}
@@ -280,7 +304,8 @@ function vPeople(m){var reg=P.filter(function(p){return p.id!=me.id&&!blk(p.id)}
 
 /* ---- Connect: 24h posts ---- */
 function seeable(s){if(s.user_id==me.id||s.privacy=="Everyone")return true;return s.privacy=="Contacts"&&!!pf(s.user_id)&&canChat(s.user_id)}
-function card(s){var p=pf(s.user_id)||me,l=LK.filter(function(k){return k.story_id==s.id}),on=l.some(function(k){return k.user_id==me.id}),
+function card(s){if(s.kind=="text"){var p0=pf(s.user_id)||me,l0=LK.filter(function(k){return k.story_id==s.id}),on0=l0.some(function(k){return k.user_id==me.id});return "<div class='sc tx'"+(s.user_id!=me.id?" data-sid='"+s.id+"'":"")+"><div class='tt'>"+esc(s.caption||"")+"</div><div class='so'><div class='l'><b>"+av(p0)+esc(nm(p0))+"</b><small style='opacity:.7'>"+Math.max(0,Math.ceil((new Date(s.expires_at)-Date.now())/36e5))+"h left · "+esc(s.privacy)+"</small></div><div class='r'><button data-act='likeS' data-a='"+s.id+"'>"+(on0?"❤️":"🤍")+" "+l0.length+"</button><button data-act='shareStory' data-a='"+s.id+"'>📤</button>"+(s.user_id==me.id?"<button data-act='delStory' data-a='"+s.id+"'>🗑️</button>":"<button data-act='reportPost' data-a='"+s.id+"'>🚩</button>")+"</div></div></div>"}
+var p=pf(s.user_id)||me,l=LK.filter(function(k){return k.story_id==s.id}),on=l.some(function(k){return k.user_id==me.id}),
  med=s.kind=="video"?"<video src='"+esc(s.media_url)+"' playsinline loop muted preload='metadata' controlsList='nodownload noplaybackrate' disablePictureInPicture oncontextmenu='return false' data-act='mute'></video>":"<img src='"+esc(s.media_url)+"' draggable='false' oncontextmenu='return false'>";
  return "<div class='sc'"+(s.user_id!=me.id?" data-sid='"+s.id+"'":"")+">"+med+"<div class='so'><div class='l'><b>"+av(p)+esc(nm(p))+"</b>"+(s.caption?"<div>"+esc(s.caption)+"</div>":"")+"<small style='opacity:.7'>"+Math.max(0,Math.ceil((new Date(s.expires_at)-Date.now())/36e5))+"h left · "+esc(s.privacy)+"</small></div><div class='r'><button data-act='likeS' data-a='"+s.id+"'>"+(on?"❤️":"🤍")+" "+l.length+"</button><button data-act='shareStory' data-a='"+s.id+"'>📤</button>"+(s.user_id==me.id?"<button data-act='delStory' data-a='"+s.id+"'>🗑️</button>":"<button data-act='reportPost' data-a='"+s.id+"'>🚩</button>")+"</div></div></div>"}
 function mute(a,t){t.muted=!t.muted}
@@ -297,10 +322,10 @@ function shareStory(id){var l=partners().filter(function(p){return canChat(p.id)
 async function sendStory(a){var x=a.split("|"),r=await sb.from("messages").insert({sender:me.id,receiver:x[1],body:x[0],kind:"story"});if(r.error){toast("Not shared");return}toast("Shared");closeSub();refresh()}
 function openStory(id){var s=ST.filter(function(k){return k.id==id})[0];if(!s||!seeable(s)){toast("Post expired or private");return}if(s.user_id!=me.id&&seen(id)){toast("Already viewed. Posts can be watched only once");return}
  sub(hd("Shared post")+"<div class='fd' style='flex:1;height:auto;margin:0'>"+card(s)+"</div>");vidObs()}
-function delMedia(s){var i=s.media_url.indexOf("/vrp-media/");if(i<0)return;sb.storage.from("vrp-media").remove([decodeURIComponent(s.media_url.slice(i+11).split("?")[0])]).then(function(){sb.from("stories").delete().eq("id",s.id).then(function(){})})}
+function delMedia(s){var i=(s.media_url||"").indexOf("/vrp-media/");if(i<0){sb.from("stories").delete().eq("id",s.id).then(function(){});return}sb.storage.from("vrp-media").remove([decodeURIComponent(s.media_url.slice(i+11).split("?")[0])]).then(function(){sb.from("stories").delete().eq("id",s.id).then(function(){})})}
 function delStory(id){var s=ST.filter(function(k){return k.id==id})[0];if(s)delMedia(s);toast("Deleted");setTimeout(refresh,900)}
 async function cleanup(){var r=await sb.from("stories").select("id,media_url").eq("user_id",me.id).lt("expires_at",new Date().toISOString());(r.data||[]).forEach(delMedia)}
-function postOpen(){postFile=null;sub(hd("New post")+"<main><p class='lock' style='margin-bottom:8px'>Photo, or video up to 30 sec. Auto-compressed. Deleted after 24 hours.</p><label class='btn g big' style='display:block;text-align:center'>📷 Choose photo / video<input type='file' accept='image/*,video/*' hidden onchange='pickPost(this)'></label><div id='pv' class='lock center' style='margin:10px 0'></div><input id='pc' maxlength='120' placeholder='Caption (optional)'><div class='h'>Who can see this?</div><select id='pq'><option>Everyone</option><option>Contacts</option><option>Only me</option></select><p class='lock'>Viewing, likes and sharing stay inside VRP CONNECT.</p><button id='pb' class='btn big' style='margin-top:12px' onclick='doPost()'>Post</button></main>")}
+function postOpen(){postFile=null;loadNsfw();sub(hd("New post")+"<main><p class='lock' style='margin-bottom:8px'>Write a text post, or add a photo / video up to 30 sec. Deleted after 24 hours.</p><label class='btn g big' style='display:block;text-align:center'>📷 Choose photo / video<input type='file' accept='image/*,video/*' hidden onchange='pickPost(this)'></label><div id='pv' class='lock center' style='margin:10px 0'></div><textarea id='pc' rows='3' maxlength='200' placeholder='Write your status / caption'></textarea><div class='h'>Who can see this?</div><select id='pq'><option>Everyone</option><option>Contacts</option><option>Only me</option></select><p class='lock'>Viewing, likes and sharing stay inside VRP CONNECT.</p><button id='pb' class='btn big' style='margin-top:12px' onclick='doPost()'>Post</button></main>")}
 function pickPost(i){var f=i.files[0];if(!f)return;if(f.type.indexOf("video")==0){var v=document.createElement("video");v.preload="metadata";v.onloadedmetadata=function(){if(v.duration>30.5){toast("Video must be 30 sec or less");postFile=null;$("#pv").textContent="";return}postFile=f;$("#pv").textContent="🎬 "+Math.round(v.duration)+"s video ready"};v.src=URL.createObjectURL(f)}else{postFile=f;$("#pv").textContent="🖼️ "+f.name}}
 function squeezeVideo(file){return new Promise(function(res,rej){var v=document.createElement("video");v.muted=true;v.playsInline=true;v.src=URL.createObjectURL(file);
  v.onerror=function(){rej("bad")};
@@ -312,14 +337,15 @@ function squeezeVideo(file){return new Promise(function(res,rej){var v=document.
   function d(){x.drawImage(v,0,0,w,h);if(Date.now()-lc>5000){lc=Date.now();loadNsfw().then(function(m){m.classify(c).then(function(p){if(unsafe(p)&&!bad){bad=true;warn("Nude or sexual video is blocked. This attempt was reported.");flag("nsfw_video");if(r.state=="recording")r.stop()}})})}
    if(!v.ended&&r.state=="recording")requestAnimationFrame(d)}
   v.onplay=function(){r.start();d()};v.onended=function(){if(r.state=="recording")r.stop()};v.play().catch(rej)}})}
-async function doPost(){var f=postFile,b=$("#pb");if(!f){toast("Choose a photo or video");return}if(!clean($("#pc").value,null))return;
- b.disabled=true;if(!await loadNsfw()){toast("Safety check unavailable. Try again");b.disabled=false;return}
+async function doPost(){var f=postFile,b=$("#pb"),cp=$("#pc").value.trim();if(!clean(cp,null))return;
+ if(!f){if(!cp){toast("Write something or choose a photo / video");return}b.disabled=true;var tr=await sb.from("stories").insert({user_id:me.id,kind:"text",media_url:"",caption:cp,privacy:$("#pq").value});if(tr.error){toast(tr.error.message);b.disabled=false;return}toast("Posted. Auto-deletes in 24h");fsig="";closeSub();refresh();return}
+ b.disabled=true;toast("Safety check running…");if(!await loadNsfw()){toast("Safety check could not load. Check internet and tap Post again");b.disabled=false;return}
  var isV=f.type.indexOf("video")==0,blob,ct,ext;
  try{if(isV){toast("Compressing. Keep this screen open");var r=await squeezeVideo(f);blob=r.blob;ct=r.mt.split(";")[0];ext=ct=="video/webm"?".webm":".mp4"}
   else{if(!await safeImg(f)){b.disabled=false;return}blob=await shrink(f,720,.55);ct="image/jpeg";ext=".jpg"}}
  catch(e){toast(e=="long"?"Video must be 30 sec or less":e=="nsfw"?"Blocked: unsafe content":"Could not process this file");b.disabled=false;return}
  var path=me.id+"/s-"+Date.now()+ext,u=await sb.storage.from("vrp-media").upload(path,blob,{contentType:ct});if(u.error){toast(u.error.message);b.disabled=false;return}
- var url=sb.storage.from("vrp-media").getPublicUrl(path).data.publicUrl,ins=await sb.from("stories").insert({user_id:me.id,kind:isV?"video":"image",media_url:url,caption:$("#pc").value.trim(),privacy:$("#pq").value});
+ var url=sb.storage.from("vrp-media").getPublicUrl(path).data.publicUrl,ins=await sb.from("stories").insert({user_id:me.id,kind:isV?"video":"image",media_url:url,caption:cp,privacy:$("#pq").value});
  if(ins.error){toast(ins.error.message);b.disabled=false;return}toast("Posted. Auto-deletes in 24h");postFile=null;fsig="";closeSub();refresh()}
 
 /* ---- block / report / seen / profile ---- */
