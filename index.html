@@ -114,7 +114,7 @@ async function start(u,fresh){
   if(i.error){toast('Mobile number already registered or invalid');await sb.auth.signOut();renderLogin();return}me=i.data}
  if(fresh){await sb.from('profiles').update({device_id:DEV}).eq('id',u.id);me.device_id=DEV}
  else if(me.device_id&&me.device_id!=DEV){kick();return}
- renderApp();await refresh();cleanup();if(!me.phone||!pv())openSub('addphone');else if(!me.gender)askGender();
+ renderApp();await refresh();await chkPhone();cleanup();if(!me.phone||(venf()&&!pv()))openSub('addphone');else if(!me.gender)askGender();
  if(!subbed){subbed=true;ping();setInterval(cleanup,36e5);setInterval(function(){ping();refresh()},60000);sb.channel('vrp').on('postgres_changes',{event:'*',schema:'public',table:'messages'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'requests'},refresh).on('postgres_changes',{event:'*',schema:'public',table:'profiles'},refresh).subscribe()}}
 async function kick(){await sb.auth.signOut();me=null;renderLogin();toast('Signed in on another device. Sign in again')}
 async function logout(){await sb.auth.signOut();me=null;renderLogin()}
@@ -171,15 +171,23 @@ async function sendMsg(){if(needV())return;var i=$('#mi'),v=i.value.trim();if(!v
 function typingOn(id){if(tch)sb.removeChannel(tch);var k=[me.id,id].sort().join('-');
  tch=sb.channel('t-'+k).on('broadcast',{event:'typing'},function(){var c=$('#cs');if(c){c.textContent='typing…';clearTimeout(tt);tt=setTimeout(function(){var c2=$('#cs');if(c2)c2.textContent=seenTxt(pf(chatId))},2500)}}).subscribe()}
 function sendTyping(){if(tch&&Date.now()-lastT>1500){lastT=Date.now();tch.send({type:'broadcast',event:'typing',payload:{}})}}
-function pv(){return !('phone_verified' in me)||!!me.phone_verified}
-function needV(){if(me.phone&&pv())return false;toast('Verify your mobile number first',4000);openSub('addphone');return true}
+var phOK=false;
+function venf(){return 'phone_verified' in me}
+function pv(){return phOK||!!me.phone_verified}
+async function chkPhone(){try{var r=await sb.auth.getUser(),u=r.data&&r.data.user;phOK=!!(u&&u.phone&&u.phone_confirmed_at&&('+'+String(u.phone).replace(/^\+/,''))==me.phone)}catch(e){phOK=false}}
+function needV(){if(!venf()||(me.phone&&pv()))return false;toast('Verify your mobile number first',4000);openSub('addphone');return true}
+function smsErr(m){return /provider|sms|twilio|unsupported|not enabled|disabled/i.test(m||'')?'SMS service is not set up on the server yet, so the OTP cannot be sent. Number stays NOT verified.':m}
 var vph='';
+function otpBox(){$('#vb').innerHTML='<p style="margin-bottom:8px">SMS OTP sent to '+esc(vph)+'. If it does not arrive in 1 minute, tap Resend.</p><input id="po" type="tel" inputmode="numeric" maxlength="8" placeholder="SMS OTP"><button class="btn big" style="margin-top:12px" onclick="confirmPhone()">Verify</button><button class="btn g big" style="margin-top:8px" onclick="resendOtp()">Resend OTP</button><button class="btn g big" style="margin-top:8px" onclick="closeSub();openSub(\'addphone\')">Change number</button>'}
 async function savePhone(){var raw=$('#ap').value.replace(/\D/g,''),ph=norm(raw);if(raw.length!=10||!ph){toast('Enter a 10-digit number');return}
  if(ph!=me.phone){var c=await sb.rpc('phone_taken',{p:ph});if(c.data===true){toast('This number is already registered');return}}
- var r=await sb.auth.updateUser({phone:ph});if(r.error){toast(r.error.message,6000);return}
- vph=ph;$('#vb').innerHTML='<p style="margin-bottom:8px">SMS OTP sent to '+esc(ph)+'</p><input id="po" type="tel" inputmode="numeric" maxlength="8" placeholder="SMS OTP"><button class="btn big" style="margin-top:12px" onclick="confirmPhone()">Verify</button><button class="btn g big" style="margin-top:8px" onclick="closeSub();openSub(\'addphone\')">Change number</button>'}
-async function confirmPhone(){var r=await sb.auth.verifyOtp({phone:vph,token:$('#po').value.trim(),type:'phone_change'});if(r.error){toast(r.error.message,6000);return}
- await sb.from('profiles').update({phone:vph}).eq('id',me.id);await refresh();closeSub();toast(pv()?'Mobile verified ✅':'OTP ok. Server sync pending',3500);if(!me.gender)askGender()}
+ var r=await sb.auth.updateUser({phone:ph});if(r.error){toast(smsErr(r.error.message),7000);return}
+ vph=ph;otpBox()}
+async function resendOtp(){var r=await sb.auth.updateUser({phone:vph});if(r.error){toast(smsErr(r.error.message),7000);return}toast('OTP sent again',3000)}
+async function confirmPhone(){var t=($('#po').value||'').trim();if(t.length<4){toast('Enter the SMS OTP');return}
+ var r=await sb.auth.verifyOtp({phone:vph,token:t,type:'phone_change'});if(r.error){toast(r.error.message,6000);return}
+ await chkPhone();if(!phOK){toast('Could not confirm this number. Not verified.',5000);return}
+ await sb.from('profiles').update({phone:vph}).eq('id',me.id);await refresh();await chkPhone();closeSub();toast('Mobile verified ✅',3500);if(!me.gender)askGender()}
 async function toggleHide(el){if(el.checked&&!me.nick){el.checked=false;toast('Set a nickname first (Account → Nickname)',3500);return}saveMe({hide_name:el.checked})}
 var rec=null,chunks=[],rt=null;
 async function toggleRec(){var b=$('#mic');if(rec){rec.stop();return}
@@ -277,25 +285,28 @@ var nsfwP=null;
 function jsLoad(u){return new Promise(function(ok,no){var x=document.createElement("script"),t=setTimeout(function(){no("timeout")},90000);x.src=u;x.onload=function(){clearTimeout(t);ok()};x.onerror=function(){clearTimeout(t);x.remove();no("err")};document.head.appendChild(x)})}
 function loadNsfw(){if(nsfwP)return nsfwP;
  nsfwP=(async function(){
-  var C=["https://cdn.jsdelivr.net/npm","https://unpkg.com","https://fastly.jsdelivr.net/npm"],E=[];
-  function er(t,e){E.push(t+":"+String(e&&e.message||e).replace(/https?:\/\/[^\s)]*\//g,"…/").slice(0,38));window.nsfwErr=E.join(" | ").slice(0,230);console.warn("nsfw",t,e)}
-  for(var k=0;k<C.length;k++){var b=C[k];
-   try{if(!window.tf)await jsLoad(b+"/@tensorflow/tfjs@4.22.0/dist/tf.min.js");if(!window.nsfwjs)await jsLoad(b+"/nsfwjs@4.2.0/dist/browser/nsfwjs.min.js")}catch(e){er("js"+k,e);continue}
-   var T=[];if(k==0){T.push(["A",function(){return nsfwjs.load()}]);T.push(["B",function(){return nsfwjs.load("MobileNetV2")}])}
-   T.push(["C"+k,function(){return nsfwjs.load(b+"/nsfwjs@4.2.0/dist/models/mobilenet_v2/",{type:"graph"})}]);
-   T.push(["D"+k,function(){return nsfwjs.load(b+"/nsfwjs@4.2.0/models/mobilenet_v2/",{type:"graph"})}]);
-   for(var r=0;r<2;r++){
-    for(var q=0;q<T.length;q++){try{var m=await T[q][1]();if(m)return m}catch(e){er(T[q][0],e)}}
-    try{await tf.setBackend("cpu");await tf.ready()}catch(e){break}
-   }
+  var E=[];function er(t,e){var m=String(e&&e.message||e),c=m.match(/\b(40\d|50\d)\b/);E.push(t+":"+(c?c[1]:m.slice(0,22)));window.nsfwErr=E.join(" ").slice(0,200);console.warn("nsfw",t,e)}
+  var C=["https://cdn.jsdelivr.net/npm","https://unpkg.com"];
+  for(var k=0;k<C.length;k++){try{if(!window.tf)await jsLoad(C[k]+"/@tensorflow/tfjs@4.22.0/dist/tf.min.js");if(!window.nsfwjs)await jsLoad(C[k]+"/nsfwjs@4.2.0/dist/browser/nsfwjs.min.js");break}catch(e){er("js"+k,e)}}
+  if(!window.tf||!window.nsfwjs)return null;
+  var loc=location.href.replace(/[?#].*$/,"").replace(/[^\/]*$/,"")+"model/",G="https://cdn.jsdelivr.net/gh/infinitered/nsfwjs@master/";
+  var U=[[loc,"graph","L"],[loc,"layers","L"],[G+"models/mobilenet_v2/","graph","G1"],[G+"models/mobilenet_v2_mid/","graph","G2"],[G+"example/nsfw_demo/public/model/","layers","G3"],["https://raw.githubusercontent.com/infinitered/nsfwjs/master/models/mobilenet_v2/","graph","R1"],["https://s3.amazonaws.com/ir_public/nsfwjscdn/TFJS_nsfw_mobilenet/tfjs_quant_nsfw_mobilenet/","layers","S3"]];
+  for(var r=0;r<2;r++){
+   for(var q=0;q<U.length;q++){try{var m=await nsfwjs.load(U[q][0],{type:U[q][1]});if(m)return m}catch(e){er(U[q][2]+U[q][1].charAt(0),e)}}
+   try{await tf.setBackend("cpu");await tf.ready()}catch(e){break}
   }
   return null})();
  nsfwP.then(function(m){if(!m)nsfwP=null});return nsfwP}
-function unsafe(p){return p.some(function(x){return((x.className=="Porn"||x.className=="Hentai")&&x.probability>.5)||(x.className=="Sexy"&&x.probability>.7)})}
-async function safeImg(f,to){var m=await loadNsfw();if(!m){toast("Safety check unavailable. Try again");return false}
- var u=URL.createObjectURL(f),im=new Image();im.src=u;try{await im.decode()}catch(e){URL.revokeObjectURL(u);toast("Cannot read image");return false}
- var p=await m.classify(im);URL.revokeObjectURL(u);
- if(unsafe(p)){warn("Nude or sexual photos are blocked. This attempt was reported.");flag("nsfw_image",to);return false}return true}
+var edgeDown=0;
+function toDataUrl(el,max){var w=el.videoWidth||el.naturalWidth||el.width,h=el.videoHeight||el.naturalHeight||el.height,k=Math.min(1,max/Math.max(w,h)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext("2d").drawImage(el,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.7)}
+async function scan(el){
+ if(Date.now()>edgeDown){try{var r=await sb.functions.invoke("moderate",{body:{image:toDataUrl(el,512)}});if(r.data&&typeof r.data.flagged=="boolean")return r.data.flagged?"bad":"ok";window.edgeErr=(r.data&&r.data.error)||(r.error&&r.error.message)||"no reply"}catch(e){window.edgeErr=String(e&&e.message||e)}edgeDown=Date.now()+120000}
+ var m=await loadNsfw();if(!m)return null;var p=await m.classify(el);return unsafe(p)?"bad":"ok"}
+function unsafe(p){return p.some(function(x){return((x.className=="Porn"||x.className=="Hentai")&&x.probability>.4)||(x.className=="Sexy"&&x.probability>.6)})}
+async function safeImg(f,to){var u=URL.createObjectURL(f),im=new Image();im.src=u;try{await im.decode()}catch(e){URL.revokeObjectURL(u);toast("Cannot read image");return false}
+ var r;try{r=await scan(im)}catch(e){r=null;window.edgeErr=String(e&&e.message||e)}URL.revokeObjectURL(u);
+ if(r===null){toast("Safety check not available"+(window.edgeErr?" ("+String(window.edgeErr).slice(0,70)+")":"")+". Photo not sent.",6000);return false}
+ if(r=="bad"){warn("Nude, sexual or graphic photos are blocked. This attempt was reported.");flag("nsfw_image",to);return false}return true}
 function reportMsg(id){closeMm();var x=M.filter(function(y){return y.id==id})[0];if(x)openReport(x.sender,'msg',id)}
 
 /* ---- gender for old accounts ---- */
@@ -345,16 +356,17 @@ function squeezeVideo(file){return new Promise(function(res,rej){var v=document.
  v.onerror=function(){rej("bad")};
  v.onloadedmetadata=function(){if(v.duration>30.5)return rej("long");if(!HTMLCanvasElement.prototype.captureStream||!window.MediaRecorder)return rej("unsupported");
   var k=Math.min(1,480/Math.max(v.videoWidth,v.videoHeight)),w=Math.round(v.videoWidth*k/2)*2,h=Math.round(v.videoHeight*k/2)*2,c=document.createElement("canvas");c.width=w;c.height=h;var x=c.getContext("2d"),
-  mt=MediaRecorder.isTypeSupported("video/webm;codecs=vp8")?"video/webm;codecs=vp8":"video/mp4",r=new MediaRecorder(c.captureStream(15),{mimeType:mt,videoBitsPerSecond:350000}),ch=[],bad=false,lc=0;
+  mt=MediaRecorder.isTypeSupported("video/webm;codecs=vp8")?"video/webm;codecs=vp8":"video/mp4",r=new MediaRecorder(c.captureStream(15),{mimeType:mt,videoBitsPerSecond:350000}),ch=[],bad=false,lc=0,pend=[];
   r.ondataavailable=function(e){ch.push(e.data)};
-  r.onstop=function(){URL.revokeObjectURL(v.src);bad?rej("nsfw"):res({blob:new Blob(ch,{type:mt}),mt:mt})};
-  function d(){x.drawImage(v,0,0,w,h);if(Date.now()-lc>5000){lc=Date.now();loadNsfw().then(function(m){m.classify(c).then(function(p){if(unsafe(p)&&!bad){bad=true;warn("Nude or sexual video is blocked. This attempt was reported.");flag("nsfw_video");if(r.state=="recording")r.stop()}})})}
+  function handle(res){if(bad)return;if(res=="bad"){bad=true;warn("Nude, sexual or graphic video is blocked. This attempt was reported.");flag("nsfw_video");if(r.state=="recording")r.stop()}else if(res===null){bad=2;if(r.state=="recording")r.stop()}}
+  r.onstop=function(){try{x.drawImage(v,0,0,w,h);pend.push(scan(c).then(handle))}catch(e){}Promise.all(pend.map(function(p){return p.catch(function(){handle(null)})})).then(function(){URL.revokeObjectURL(v.src);bad?rej(bad===2?"Safety check not available ("+String(window.edgeErr||window.nsfwErr||"?").slice(0,60)+")":"nsfw"):res({blob:new Blob(ch,{type:mt}),mt:mt})})};
+  function d(){x.drawImage(v,0,0,w,h);if(Date.now()-lc>2000){lc=Date.now();pend.push(scan(c).then(handle))}
    if(!v.ended&&r.state=="recording")requestAnimationFrame(d)}
   v.onplay=function(){r.start();d()};v.onended=function(){if(r.state=="recording")r.stop()};v.play().catch(rej)}})}
 function postMsg(t){var v=$("#pv");if(v){v.textContent=t;v.style.color="#E5446D"}toast(t,5000)}
 async function doPost(){if(needV())return;var f=postFile,b=$("#pb"),cp=$("#pc").value.trim();if(!clean(cp,null))return;
  if(!f){if(!cp){toast("Write something or choose a photo / video");return}b.disabled=true;var tr=await sb.from("stories").insert({user_id:me.id,kind:"text",media_url:"",caption:cp,privacy:$("#pq").value});if(tr.error){toast(tr.error.message);b.disabled=false;return}toast("Posted. Auto-deletes in 24h");fsig="";closeSub();refresh();return}
- b.disabled=true;postMsg("Safety check loading… first time can take a minute");if(!await loadNsfw()){postMsg("Safety check could not load"+(window.nsfwErr?" ("+window.nsfwErr+")":"")+". Check internet, tap Post again");b.disabled=false;return}
+ b.disabled=true;postMsg("Checking safety… please wait");
  var isV=f.type.indexOf("video")==0,blob,ct,ext;
  try{if(isV){toast("Compressing. Keep this screen open");var r=await squeezeVideo(f);blob=r.blob;ct=r.mt.split(";")[0];ext=ct=="video/webm"?".webm":".mp4"}
   else{if(!await safeImg(f)){b.disabled=false;return}blob=await shrink(f,720,.55);ct="image/jpeg";ext=".jpg"}}
@@ -385,7 +397,7 @@ function ls(){try{return JSON.parse(localStorage.getItem(sk())||'[]')}catch(e){r
 function seen(id){return SV.indexOf(id)>=0||ls().indexOf(id)>=0}
 function markSeen(id){if(!id||seen(id))return;SV.push(id);var l=ls();l.push(id);try{localStorage.setItem(sk(),JSON.stringify(l.slice(-300)))}catch(e){}sb.from('story_views').insert({story_id:id,user_id:me.id}).then(function(){})}
 function openProfile(){var pr=[me.photo_priv,me.status_priv,me.seen_priv].map(function(x){return x||'Everyone'}).join(' · '),
- rows=[['👤','Name',me.name],['🏷️','Nickname',me.nick?'@'+me.nick:''],['📱','Mobile',me.phone],['✉️','Email',me.email],['⚧️','Gender',me.gender],['💬','Status',me.status_text],['📅','Joined',me.created_at?new Date(me.created_at).toLocaleDateString():''],['🔒','Photo · Status · Last seen',pr]];
+ rows=[['👤','Name',me.name],['🏷️','Nickname',me.nick?'@'+me.nick:''],['📱','Mobile',me.phone?me.phone+(pv()?' ✅ verified':' ⚠️ not verified'):''],['✉️','Email',me.email],['⚧️','Gender',me.gender],['💬','Status',me.status_text],['📅','Joined',me.created_at?new Date(me.created_at).toLocaleDateString():''],['🔒','Photo · Status · Last seen',pr]];
  sub(hd('Profile')+'<main class="center">'+av(me,1)+'<h2>'+esc(me.name||'Your name')+'</h2><div style="text-align:left">'+rows.map(function(r){return '<div class="row"><div class="av">'+r[0]+'</div><div class="t"><div>'+r[1]+'</div><div>'+esc(r[2]||'—')+'</div></div></div>'}).join('')+'<div class="row" onclick="openSub(\'settings\')"><div class="av">⚙️</div><div class="t"><div>Settings</div><div>Name, nickname, privacy</div></div></div><div class="row" onclick="openSub(\'blocked\')"><div class="av">🚫</div><div class="t"><div>Blocked users</div><div>'+(BL.length||lb().length)+' blocked</div></div></div><div class="row" data-act="shareInv"><div class="av">🔗</div><div class="t"><div>Invite friends</div><div>'+esc(refLink())+'</div></div></div></div></main>')}
 
 
