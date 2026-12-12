@@ -323,12 +323,23 @@ function loadNsfw(){if(nsfwP)return nsfwP;
  nsfwP.then(function(m){if(!m)nsfwP=null});return nsfwP}
 var edgeDown=0;
 function toDataUrl(el,max){var w=el.videoWidth||el.naturalWidth||el.width,h=el.videoHeight||el.naturalHeight||el.height,k=Math.min(1,max/Math.max(w,h)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext("2d").drawImage(el,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.7)}
+async function localBad(m,el){
+ var isImg=el.tagName=="IMG",tops=[],srcs=[el];
+ if(isImg){var w=el.naturalWidth,h=el.naturalHeight;function crop(x,y,cw,ch){var c=document.createElement("canvas");c.width=Math.max(1,Math.round(cw));c.height=Math.max(1,Math.round(ch));c.getContext("2d").drawImage(el,x,y,cw,ch,0,0,c.width,c.height);return c}
+  srcs.push(crop(0,0,w,h/2),crop(0,h/2,w,h/2),crop(0,0,w/2,h),crop(w/2,0,w/2,h),crop(w*.2,h*.2,w*.6,h*.6))}
+ var bad=false;
+ for(var i=0;i<srcs.length;i++){var p=await m.classify(srcs[i]);tops.push(p.slice().sort(function(a,b){return b.probability-a.probability})[0].className+" "+Math.round(p.slice().sort(function(a,b){return b.probability-a.probability})[0].probability*100));if(unsafe(p)){bad=true;break}}
+ window.lastNsfw=tops.join(" | ");console.log("nsfw scan",window.lastNsfw);return bad}
 async function scan(el){
- if(Date.now()>edgeDown){try{var r=await sb.functions.invoke("moderate",{body:{image:toDataUrl(el,512)}});if(r.data&&typeof r.data.flagged=="boolean")return r.data.flagged?"bad":"ok";window.edgeErr=(r.data&&r.data.error)||(r.error&&r.error.message)||"no reply"}catch(e){window.edgeErr=String(e&&e.message||e)}edgeDown=Date.now()+120000}
- var m=await loadNsfw();if(!m)return null;var p=await m.classify(el);return unsafe(p)?"bad":"ok"}
+ var edge=null;
+ if(Date.now()>edgeDown){try{var r=await sb.functions.invoke("moderate",{body:{image:toDataUrl(el,512)}});if(r.data&&typeof r.data.flagged=="boolean")edge=r.data.flagged?"bad":"ok";else{window.edgeErr=(r.data&&r.data.error)||(r.error&&r.error.message)||"no reply";edgeDown=Date.now()+120000}}catch(e){window.edgeErr=String(e&&e.message||e);edgeDown=Date.now()+120000}}
+ if(edge=="bad")return "bad";
+ var m=await loadNsfw();
+ if(!m)return edge;
+ return (await localBad(m,el))?"bad":"ok"}
 function unsafe(p){var s={};p.forEach(function(x){s[x.className]=x.probability});var porn=(s.Porn||0)+(s.Hentai||0),sexy=s.Sexy||0;return porn>.3||sexy>.5||(porn+sexy)>.55}
 async function safeImg(f,to){var u=URL.createObjectURL(f),im=new Image();im.src=u;try{await im.decode()}catch(e){URL.revokeObjectURL(u);toast("Cannot read image");return false}
- var r;try{r=await scan(im)}catch(e){r=null;window.edgeErr=String(e&&e.message||e)}URL.revokeObjectURL(u);
+ var r;try{r=await scan(im)}catch(e){r=null;window.edgeErr=String(e&&e.message||e)}URL.revokeObjectURL(u);if(location.hash=="#nsfwdebug")toast("scan: "+(r||"none")+" · "+(window.lastNsfw||"model off")+" · edge:"+(window.edgeErr||"ok"),9000);
  if(r===null){toast("Safety check not available"+(window.edgeErr?" ("+String(window.edgeErr).slice(0,70)+")":"")+". Photo not sent.",6000);return false}
  if(r=="bad"){warn("Nude, sexual or graphic photos are blocked. This attempt was reported.");flag("nsfw_image",to);return false}return true}
 function reportMsg(id){closeMm();var x=M.filter(function(y){return y.id==id})[0];if(x)openReport(x.sender,'msg',id)}
