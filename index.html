@@ -302,7 +302,7 @@ function badTxt(t){var f=fold(t);if(!f)return false;
  var tm=f.replace(/[^\u0b80-\u0bff\sa-z0-9]/g,'');
  if(BADT.test(f)||BADT.test(tm))return true;
  return [f,g].some(function(x){return STRONG.some(function(r){return r.test(x)})||WEAK.some(function(r){return r.test(x)})})}
-function warn(m){var d=document.createElement('div');d.className='mdl';d.innerHTML='<div><h3 style="color:#E5446D">⚠️ நீங்கள் செய்வது தவறு</h3><p style="margin:8px 0">'+esc(m)+'</p><p class="lock">You are doing something wrong. Repeated violations will suspend your account.</p><button class="btn big" style="margin-top:12px" onclick="this.closest(\'.mdl\').remove()">OK, புரிந்தது</button></div>';$('#shell').appendChild(d)}
+function warn(m){var d=document.createElement('div');d.className='mdl';d.innerHTML='<div><i class="mi">🚫</i><h3 style="color:#E5446D;text-align:center">⚠️ நீங்கள் செய்வது தவறு</h3><p style="margin:8px 0">'+esc(m)+'</p><p class="lock" style="font-weight:400;font-size:13px">You are doing something wrong. Repeated violations will suspend your account.</p><button class="btn big dz" style="margin-top:6px" onclick="this.closest(\'.mdl\').remove()">OK, புரிந்தது</button></div>';$('#shell').appendChild(d)}
 function flag(kind,to,sample){sb.from("safety_alerts").insert({sender:me.id,receiver:to||null,kind:kind,sample:sample?String(sample).slice(0,1500):null}).then(function(){})}
 function clean(t,to){if(badTxt(t)){warn("Abusive or sexual language is not allowed on VRP CONNECT.");flag("abuse",to,t);return false}return true}
 var nsfwP=null;
@@ -326,7 +326,7 @@ function toDataUrl(el,max){var w=el.videoWidth||el.naturalWidth||el.width,h=el.v
 async function scan(el){
  if(Date.now()>edgeDown){try{var r=await sb.functions.invoke("moderate",{body:{image:toDataUrl(el,512)}});if(r.data&&typeof r.data.flagged=="boolean")return r.data.flagged?"bad":"ok";window.edgeErr=(r.data&&r.data.error)||(r.error&&r.error.message)||"no reply"}catch(e){window.edgeErr=String(e&&e.message||e)}edgeDown=Date.now()+120000}
  var m=await loadNsfw();if(!m)return null;var p=await m.classify(el);return unsafe(p)?"bad":"ok"}
-function unsafe(p){return p.some(function(x){return((x.className=="Porn"||x.className=="Hentai")&&x.probability>.4)||(x.className=="Sexy"&&x.probability>.6)})}
+function unsafe(p){var s={};p.forEach(function(x){s[x.className]=x.probability});var porn=(s.Porn||0)+(s.Hentai||0),sexy=s.Sexy||0;return porn>.3||sexy>.5||(porn+sexy)>.55}
 async function safeImg(f,to){var u=URL.createObjectURL(f),im=new Image();im.src=u;try{await im.decode()}catch(e){URL.revokeObjectURL(u);toast("Cannot read image");return false}
  var r;try{r=await scan(im)}catch(e){r=null;window.edgeErr=String(e&&e.message||e)}URL.revokeObjectURL(u);
  if(r===null){toast("Safety check not available"+(window.edgeErr?" ("+String(window.edgeErr).slice(0,70)+")":"")+". Photo not sent.",6000);return false}
