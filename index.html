@@ -315,6 +315,7 @@ function loadNsfw(){if(nsfwP)return nsfwP;
   if(!window.tf||!window.nsfwjs)return null;
   var loc=location.href.replace(/[?#].*$/,"").replace(/[^\/]*$/,"")+"model/",G="https://cdn.jsdelivr.net/gh/infinitered/nsfwjs@master/";
   var U=[[loc,"graph","L"],[loc,"layers","L"],[G+"models/mobilenet_v2/","graph","G1"],[G+"models/mobilenet_v2_mid/","graph","G2"],[G+"example/nsfw_demo/public/model/","layers","G3"],["https://raw.githubusercontent.com/infinitered/nsfwjs/master/models/mobilenet_v2/","graph","R1"],["https://s3.amazonaws.com/ir_public/nsfwjscdn/TFJS_nsfw_mobilenet/tfjs_quant_nsfw_mobilenet/","layers","S3"]];
+  var NM=["MobileNetV2","MobileNetV2Mid"];for(var n=0;n<NM.length;n++){try{var m0=await nsfwjs.load(NM[n]);if(m0)return m0}catch(e){er("B"+n,e)}}
   for(var r=0;r<2;r++){
    for(var q=0;q<U.length;q++){try{var m=await nsfwjs.load(U[q][0],{type:U[q][1]});if(m)return m}catch(e){er(U[q][2]+U[q][1].charAt(0),e)}}
    try{await tf.setBackend("cpu");await tf.ready()}catch(e){break}
@@ -335,11 +336,11 @@ async function scan(el){
  if(Date.now()>edgeDown){try{var r=await sb.functions.invoke("moderate",{body:{image:toDataUrl(el,512)}});if(r.data&&typeof r.data.flagged=="boolean")edge=r.data.flagged?"bad":"ok";else{window.edgeErr=(r.data&&r.data.error)||(r.error&&r.error.message)||"no reply";edgeDown=Date.now()+120000}}catch(e){window.edgeErr=String(e&&e.message||e);edgeDown=Date.now()+120000}}
  if(edge=="bad")return "bad";
  var m=await loadNsfw();
- if(!m)return edge;
+ if(!m)return null;
  return (await localBad(m,el))?"bad":"ok"}
 function unsafe(p){var s={};p.forEach(function(x){s[x.className]=x.probability});var porn=(s.Porn||0)+(s.Hentai||0),sexy=s.Sexy||0;return porn>.3||sexy>.5||(porn+sexy)>.55}
 async function safeImg(f,to){var u=URL.createObjectURL(f),im=new Image();im.src=u;try{await im.decode()}catch(e){URL.revokeObjectURL(u);toast("Cannot read image");return false}
- var r;try{r=await scan(im)}catch(e){r=null;window.edgeErr=String(e&&e.message||e)}URL.revokeObjectURL(u);if(location.hash=="#nsfwdebug")toast("scan: "+(r||"none")+" · "+(window.lastNsfw||"model off")+" · edge:"+(window.edgeErr||"ok"),9000);
+ var r;try{r=await scan(im)}catch(e){r=null;window.edgeErr=String(e&&e.message||e)}URL.revokeObjectURL(u);if(location.hash=="#nsfwdebug")await new Promise(function(ok){askBox("NSFW debug v3 | scan: "+(r||"none")+" | model: "+(window.lastNsfw||"off")+" | errors: "+(window.nsfwErr||"none")+" | edge: "+(window.edgeErr||"ok"),[["OK",ok]])});
  if(r===null){toast("Safety check not available"+(window.edgeErr?" ("+String(window.edgeErr).slice(0,70)+")":"")+". Photo not sent.",6000);return false}
  if(r=="bad"){warn("Nude, sexual or graphic photos are blocked. This attempt was reported.");flag("nsfw_image",to);return false}return true}
 function reportMsg(id){closeMm();var x=M.filter(function(y){return y.id==id})[0];if(x)openReport(x.sender,'msg',id)}
