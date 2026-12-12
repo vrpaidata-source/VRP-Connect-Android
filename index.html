@@ -322,7 +322,7 @@ function loadNsfw(){if(nsfwP)return nsfwP;
   }
   return null})();
  nsfwP.then(function(m){if(!m)nsfwP=null});return nsfwP}
-var edgeDown=0;
+var edgeDown=0,REQUIRE_EDGE=true; /* true = photo/video is NEVER sent unless the server moderation check also passes. Set false to use phone model only. */
 function toDataUrl(el,max){var w=el.videoWidth||el.naturalWidth||el.width,h=el.videoHeight||el.naturalHeight||el.height,k=Math.min(1,max/Math.max(w,h)),c=document.createElement("canvas");c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));c.getContext("2d").drawImage(el,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.7)}
 async function localBad(m,el){
  var isImg=el.tagName=="IMG",tops=[],srcs=[el];
@@ -335,6 +335,7 @@ async function scan(el){
  var edge=null;
  if(Date.now()>edgeDown){try{var r=await sb.functions.invoke("moderate",{body:{image:toDataUrl(el,512)}});if(r.data&&typeof r.data.flagged=="boolean")edge=r.data.flagged?"bad":"ok";else{window.edgeErr=(r.data&&r.data.error)||(r.error&&r.error.message)||"no reply";edgeDown=Date.now()+120000}}catch(e){window.edgeErr=String(e&&e.message||e);edgeDown=Date.now()+120000}}
  if(edge=="bad")return "bad";
+ if(edge===null&&REQUIRE_EDGE)return null;
  var m=await loadNsfw();
  if(!m)return null;
  return (await localBad(m,el))?"bad":"ok"}
